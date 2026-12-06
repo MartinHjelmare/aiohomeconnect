@@ -50,7 +50,7 @@ dev = [
   "pytest-httpx==0.36.2",
   "python-semantic-release>=10,<11",
   "ruff==0.17.6",
-  "sybil[pytest]==10.1.0",
+  "sybil[pytest]==10.2.0",
   "ty==0.0.107",
 ]
 docs = [
