@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import inspect
 import json
 from typing import Any
 
@@ -119,24 +120,32 @@ STATUS = Status(
 )
 
 
+def json_response(data: dict[str, Any]) -> dict[str, Any]:
+    """Return the mock response arguments for a JSON body with data."""
+    return {"json": {"data": data}}
+
+
 @dataclass(frozen=True, kw_only=True)
 class EndpointCase:
     """Describe one endpoint method of the client.
 
-    response_data is the value of "data" in the response body.
-    If response_data and response_content are None, the response has no body.
+    response holds the arguments of the mock response for a success.
+    accept_language is the expected Accept-Language header of a call
+    with the default language, or None if the method sends no header.
     errors maps the status codes that the method handles itself
     to the error class that the method raises.
     """
 
     method: str
+    args: tuple[str, ...] = (TEST_HA_ID,)
     kwargs: dict[str, Any] = field(default_factory=dict)
     http_method: str
     url: str
     request_body: dict[str, Any] | None = None
-    accept_language: bool = True
-    response_data: dict[str, Any] | None = None
-    response_content: bytes | None = None
+    accept_language: str | None = Language.EN
+    response: dict[str, Any] = field(
+        default_factory=lambda: {"status_code": codes.NO_CONTENT}
+    )
     expected: Any = None
     errors: dict[int, type[HomeConnectApiError]] = field(default_factory=dict)
 
@@ -144,33 +153,39 @@ class EndpointCase:
 ENDPOINT_CASES = [
     EndpointCase(
         method="get_home_appliances",
+        args=(),
         http_method="GET",
         url=f"{HOST}/api/homeappliances",
-        accept_language=False,
-        response_data={"homeappliances": [APPLIANCE_DATA]},
+        accept_language=None,
+        response=json_response({"homeappliances": [APPLIANCE_DATA]}),
         expected=ArrayOfHomeAppliances(homeappliances=[APPLIANCE]),
     ),
     EndpointCase(
         method="get_specific_appliance",
         http_method="GET",
         url=APPLIANCE_URL,
-        accept_language=False,
-        response_data=APPLIANCE_DATA,
+        accept_language=None,
+        response=json_response(APPLIANCE_DATA),
         expected=APPLIANCE,
     ),
     EndpointCase(
         method="get_all_programs",
         http_method="GET",
         url=f"{APPLIANCE_URL}/programs",
-        response_data={
-            "programs": [
-                {
-                    "key": PROGRAM_KEY.value,
-                    "constraints": {"available": True, "execution": "selectandstart"},
-                }
-            ],
-            "active": {"key": PROGRAM_KEY.value},
-        },
+        response=json_response(
+            {
+                "programs": [
+                    {
+                        "key": PROGRAM_KEY.value,
+                        "constraints": {
+                            "available": True,
+                            "execution": "selectandstart",
+                        },
+                    }
+                ],
+                "active": {"key": PROGRAM_KEY.value},
+            }
+        ),
         expected=ArrayOfPrograms(
             programs=[
                 EnumerateProgram(
@@ -189,15 +204,17 @@ ENDPOINT_CASES = [
         method="get_available_programs",
         http_method="GET",
         url=f"{APPLIANCE_URL}/programs/available",
-        response_data={
-            "programs": [
-                {
-                    "key": PROGRAM_KEY.value,
-                    "name": "Eco",
-                    "constraints": {"execution": "selectonly"},
-                }
-            ]
-        },
+        response=json_response(
+            {
+                "programs": [
+                    {
+                        "key": PROGRAM_KEY.value,
+                        "name": "Eco",
+                        "constraints": {"execution": "selectonly"},
+                    }
+                ]
+            }
+        ),
         expected=ArrayOfAvailablePrograms(
             programs=[
                 EnumerateAvailableProgram(
@@ -217,17 +234,19 @@ ENDPOINT_CASES = [
         kwargs={"program_key": PROGRAM_KEY},
         http_method="GET",
         url=f"{APPLIANCE_URL}/programs/available/{PROGRAM_KEY}",
-        response_data={
-            "key": PROGRAM_KEY.value,
-            "options": [
-                {
-                    "key": OPTION_KEY.value,
-                    "type": "Int",
-                    "unit": "seconds",
-                    "constraints": {"min": 60, "max": 86340, "stepsize": 60},
-                }
-            ],
-        },
+        response=json_response(
+            {
+                "key": PROGRAM_KEY.value,
+                "options": [
+                    {
+                        "key": OPTION_KEY.value,
+                        "type": "Int",
+                        "unit": "seconds",
+                        "constraints": {"min": 60, "max": 86340, "stepsize": 60},
+                    }
+                ],
+            }
+        ),
         expected=ProgramDefinition(
             key=PROGRAM_KEY,
             options=[
@@ -247,7 +266,7 @@ ENDPOINT_CASES = [
         method="get_active_program",
         http_method="GET",
         url=f"{APPLIANCE_URL}/programs/active",
-        response_data=PROGRAM_DATA,
+        response=json_response(PROGRAM_DATA),
         expected=PROGRAM,
         errors={codes.NOT_FOUND: NoProgramActiveError, codes.CONFLICT: ConflictError},
     ),
@@ -269,7 +288,7 @@ ENDPOINT_CASES = [
         method="get_active_program_options",
         http_method="GET",
         url=f"{APPLIANCE_URL}/programs/active/options",
-        response_data={"options": [OPTION_DATA]},
+        response=json_response({"options": [OPTION_DATA]}),
         expected=ArrayOfOptions(options=[OPTION]),
         errors={codes.NOT_FOUND: NoProgramActiveError},
     ),
@@ -286,7 +305,7 @@ ENDPOINT_CASES = [
         kwargs={"option_key": OPTION_KEY},
         http_method="GET",
         url=f"{APPLIANCE_URL}/programs/active/options/{OPTION_KEY}",
-        response_data=OPTION_DATA,
+        response=json_response(OPTION_DATA),
         expected=OPTION,
         errors={codes.NOT_FOUND: NoProgramActiveError},
     ),
@@ -302,7 +321,7 @@ ENDPOINT_CASES = [
         method="get_selected_program",
         http_method="GET",
         url=f"{APPLIANCE_URL}/programs/selected",
-        response_data=PROGRAM_DATA,
+        response=json_response(PROGRAM_DATA),
         expected=PROGRAM,
         errors={codes.NOT_FOUND: NoProgramSelectedError},
     ),
@@ -318,7 +337,7 @@ ENDPOINT_CASES = [
         method="get_selected_program_options",
         http_method="GET",
         url=f"{APPLIANCE_URL}/programs/selected/options",
-        response_data={"options": [OPTION_DATA]},
+        response=json_response({"options": [OPTION_DATA]}),
         expected=ArrayOfOptions(options=[OPTION]),
         errors={codes.NOT_FOUND: NoProgramSelectedError},
     ),
@@ -335,7 +354,7 @@ ENDPOINT_CASES = [
         kwargs={"option_key": OPTION_KEY},
         http_method="GET",
         url=f"{APPLIANCE_URL}/programs/selected/options/{OPTION_KEY}",
-        response_data=OPTION_DATA,
+        response=json_response(OPTION_DATA),
         expected=OPTION,
         errors={codes.NOT_FOUND: NoProgramSelectedError},
     ),
@@ -351,16 +370,18 @@ ENDPOINT_CASES = [
         method="get_images",
         http_method="GET",
         url=f"{APPLIANCE_URL}/images",
-        response_data={
-            "images": [
-                {
-                    "key": "Dishcare.Dishwasher.Image.Inside",
-                    "imagekey": "abc123",
-                    "timestamp": 1733611453,
-                    "quality": "high",
-                }
-            ]
-        },
+        response=json_response(
+            {
+                "images": [
+                    {
+                        "key": "Dishcare.Dishwasher.Image.Inside",
+                        "imagekey": "abc123",
+                        "timestamp": 1733611453,
+                        "quality": "high",
+                    }
+                ]
+            }
+        ),
         expected=ArrayOfImages(
             images=[
                 Image(
@@ -377,8 +398,11 @@ ENDPOINT_CASES = [
         kwargs={"image_key": "abc123"},
         http_method="GET",
         url=f"{APPLIANCE_URL}/images/abc123",
-        accept_language=False,
-        response_content=b"\xff\xd8\xff\xe0image",
+        accept_language=None,
+        response={
+            "content": b"\xff\xd8\xff\xe0image",
+            "headers": {"Content-Type": "image/jpeg"},
+        },
         expected=b"\xff\xd8\xff\xe0image",
         errors={codes.NOT_FOUND: NotFoundError},
     ),
@@ -386,7 +410,7 @@ ENDPOINT_CASES = [
         method="get_settings",
         http_method="GET",
         url=f"{APPLIANCE_URL}/settings",
-        response_data={"settings": [SETTING_DATA]},
+        response=json_response({"settings": [SETTING_DATA]}),
         expected=ArrayOfSettings(settings=[SETTING]),
     ),
     EndpointCase(
@@ -410,7 +434,7 @@ ENDPOINT_CASES = [
         kwargs={"setting_key": SETTING_KEY},
         http_method="GET",
         url=f"{APPLIANCE_URL}/settings/{SETTING_KEY}",
-        response_data=SETTING_DATA,
+        response=json_response(SETTING_DATA),
         expected=SETTING,
         errors={codes.NOT_FOUND: NotFoundError, codes.CONFLICT: ConflictError},
     ),
@@ -426,7 +450,7 @@ ENDPOINT_CASES = [
         method="get_status",
         http_method="GET",
         url=f"{APPLIANCE_URL}/status",
-        response_data={"status": [STATUS_DATA]},
+        response=json_response({"status": [STATUS_DATA]}),
         expected=ArrayOfStatus(status=[STATUS]),
         errors={codes.CONFLICT: ConflictError},
     ),
@@ -435,7 +459,7 @@ ENDPOINT_CASES = [
         kwargs={"status_key": STATUS_KEY},
         http_method="GET",
         url=f"{APPLIANCE_URL}/status/{STATUS_KEY}",
-        response_data=STATUS_DATA,
+        response=json_response(STATUS_DATA),
         expected=STATUS,
         errors={codes.NOT_FOUND: NotFoundError, codes.CONFLICT: ConflictError},
     ),
@@ -443,7 +467,9 @@ ENDPOINT_CASES = [
         method="get_available_commands",
         http_method="GET",
         url=f"{APPLIANCE_URL}/commands",
-        response_data={"commands": [{"key": COMMAND_KEY.value, "name": "Pause"}]},
+        response=json_response(
+            {"commands": [{"key": COMMAND_KEY.value, "name": "Pause"}]}
+        ),
         expected=ArrayOfCommands(commands=[Command(key=COMMAND_KEY, name="Pause")]),
     ),
     EndpointCase(
@@ -522,55 +548,73 @@ FULL_ARGUMENT_CASES = [
 ]
 
 
-def _call_args(case: EndpointCase) -> tuple[str, ...]:
-    """Return the positional arguments of the endpoint method."""
-    return () if case.method == "get_home_appliances" else (TEST_HA_ID,)
+ALL_REQUEST_CASES = ENDPOINT_CASES + FULL_ARGUMENT_CASES
+ALL_REQUEST_CASE_IDS = ENDPOINT_CASE_IDS + [
+    f"{case.method}-all_arguments" for case in FULL_ARGUMENT_CASES
+]
+ALL_REQUEST_PARAMS = [
+    pytest.param(case, id=case_id)
+    for case, case_id in zip(ALL_REQUEST_CASES, ALL_REQUEST_CASE_IDS, strict=True)
+]
+BODY_PARAMS = [
+    pytest.param(case, id=case_id)
+    for case, case_id in zip(ALL_REQUEST_CASES, ALL_REQUEST_CASE_IDS, strict=True)
+    if case.request_body is not None
+]
+NO_BODY_PARAMS = [
+    pytest.param(case, id=case_id)
+    for case, case_id in zip(ALL_REQUEST_CASES, ALL_REQUEST_CASE_IDS, strict=True)
+    if case.request_body is None
+]
+ACCEPT_LANGUAGE_CASES = [
+    case for case in ENDPOINT_CASES if case.accept_language is not None
+]
+SPECIFIC_ERROR_CASES = [
+    (case, status_code, exception)
+    for case in ENDPOINT_CASES
+    for status_code, exception in case.errors.items()
+]
+GENERIC_ERROR_CASES = [
+    (case, status_code)
+    for case in ENDPOINT_CASES
+    for status_code in sorted(
+        {codes.NOT_FOUND, codes.CONFLICT, codes.IM_A_TEAPOT} - case.errors.keys()
+    )
+]
+
+
+def _case_ids(cases: list[EndpointCase]) -> list[str]:
+    """Return the test ids of the cases."""
+    return [case.method for case in cases]
 
 
 async def _call(httpx_client: AsyncClient, case: EndpointCase, **kwargs: Any) -> Any:
     """Call the endpoint method of the case."""
     client = Client(AuthClient(httpx_client, HOST))
     method = getattr(client, case.method)
-    return await method(*_call_args(case), **case.kwargs, **kwargs)
+    return await method(*case.args, **case.kwargs, **kwargs)
 
 
 def test_all_endpoint_methods_have_a_case() -> None:
-    """Test that each public endpoint method of the client has a case."""
+    """Test that each endpoint method of the client has a case.
+
+    The endpoint methods are the coroutine functions of the client.
+    The stream methods are async generator functions.
+    """
     endpoint_methods = {
-        name
-        for name in vars(Client)
-        if not name.startswith("_") and not name.startswith("stream_")
+        name for name, _ in inspect.getmembers(Client, inspect.iscoroutinefunction)
     }
     assert endpoint_methods == set(ENDPOINT_CASE_IDS)
 
 
-@pytest.mark.parametrize(
-    "case",
-    ENDPOINT_CASES + FULL_ARGUMENT_CASES,
-    ids=ENDPOINT_CASE_IDS
-    + [f"{case.method}-all_arguments" for case in FULL_ARGUMENT_CASES],
-)
+@pytest.mark.parametrize("case", ALL_REQUEST_PARAMS)
 async def test_endpoint_request(
     httpx_client: AsyncClient,
     httpx_mock: HTTPXMock,
     case: EndpointCase,
 ) -> None:
-    """Test the request and the parsed response of an endpoint method."""
-    if case.response_data is not None:
-        httpx_mock.add_response(
-            method=case.http_method, url=case.url, json={"data": case.response_data}
-        )
-    elif case.response_content is not None:
-        httpx_mock.add_response(
-            method=case.http_method,
-            url=case.url,
-            content=case.response_content,
-            headers={"Content-Type": "image/jpeg"},
-        )
-    else:
-        httpx_mock.add_response(
-            method=case.http_method, url=case.url, status_code=codes.NO_CONTENT
-        )
+    """Test the request headers and the parsed response of an endpoint method."""
+    httpx_mock.add_response(method=case.http_method, url=case.url, **case.response)
 
     result = await _call(httpx_client, case)
 
@@ -579,16 +623,41 @@ async def test_endpoint_request(
     assert request
     assert request.headers["authorization"] == "Bearer 1234"
     assert request.headers["accept"] == CONTENT_TYPE
-    if case.accept_language:
-        assert request.headers["accept-language"] == Language.EN
-    else:
-        assert "accept-language" not in request.headers
-    if case.request_body is None:
-        assert request.content == b""
-        assert "content-type" not in request.headers
-    else:
-        assert json.loads(request.content) == case.request_body
-        assert request.headers["content-type"] == CONTENT_TYPE
+    assert request.headers.get("accept-language") == case.accept_language
+
+
+@pytest.mark.parametrize("case", BODY_PARAMS)
+async def test_endpoint_request_body(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    case: EndpointCase,
+) -> None:
+    """Test the body of an endpoint method that sends one."""
+    httpx_mock.add_response(method=case.http_method, url=case.url, **case.response)
+
+    await _call(httpx_client, case)
+
+    request = httpx_mock.get_request()
+    assert request
+    assert json.loads(request.content) == case.request_body
+    assert request.headers["content-type"] == CONTENT_TYPE
+
+
+@pytest.mark.parametrize("case", NO_BODY_PARAMS)
+async def test_endpoint_request_no_body(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    case: EndpointCase,
+) -> None:
+    """Test that an endpoint method that sends no body sends no body."""
+    httpx_mock.add_response(method=case.http_method, url=case.url, **case.response)
+
+    await _call(httpx_client, case)
+
+    request = httpx_mock.get_request()
+    assert request
+    assert request.content == b""
+    assert "content-type" not in request.headers
 
 
 @pytest.mark.parametrize(
@@ -596,9 +665,7 @@ async def test_endpoint_request(
     [(Language.DE, "de-DE"), (Language.EN_GB, "en-GB"), (None, None)],
 )
 @pytest.mark.parametrize(
-    "case",
-    [case for case in ENDPOINT_CASES if case.accept_language],
-    ids=[case.method for case in ENDPOINT_CASES if case.accept_language],
+    "case", ACCEPT_LANGUAGE_CASES, ids=_case_ids(ACCEPT_LANGUAGE_CASES)
 )
 async def test_endpoint_accept_language(
     httpx_client: AsyncClient,
@@ -608,17 +675,9 @@ async def test_endpoint_accept_language(
     expected_header: str | None,
 ) -> None:
     """Test the Accept-Language header of an endpoint method."""
-    # The request is checked before the response is parsed,
-    # so an error response is enough here.
-    httpx_mock.add_response(
-        method=case.http_method,
-        url=case.url,
-        status_code=codes.IM_A_TEAPOT,
-        json=ERROR_BODY,
-    )
+    httpx_mock.add_response(method=case.http_method, url=case.url, **case.response)
 
-    with pytest.raises(HomeConnectApiError):
-        await _call(httpx_client, case, accept_language=accept_language)
+    await _call(httpx_client, case, accept_language=accept_language)
 
     request = httpx_mock.get_request()
     assert request
@@ -627,15 +686,9 @@ async def test_endpoint_accept_language(
 
 @pytest.mark.parametrize(
     ("case", "status_code", "exception"),
-    [
-        (case, status_code, exception)
-        for case in ENDPOINT_CASES
-        for status_code, exception in case.errors.items()
-    ],
+    SPECIFIC_ERROR_CASES,
     ids=[
-        f"{case.method}-{status_code}"
-        for case in ENDPOINT_CASES
-        for status_code in case.errors
+        f"{case.method}-{status_code}" for case, status_code, _ in SPECIFIC_ERROR_CASES
     ],
 )
 async def test_endpoint_specific_error(
@@ -663,18 +716,8 @@ async def test_endpoint_specific_error(
 
 @pytest.mark.parametrize(
     ("case", "status_code"),
-    [
-        (case, status_code)
-        for case in ENDPOINT_CASES
-        for status_code in (codes.NOT_FOUND, codes.CONFLICT, codes.IM_A_TEAPOT)
-        if status_code not in case.errors
-    ],
-    ids=[
-        f"{case.method}-{status_code}"
-        for case in ENDPOINT_CASES
-        for status_code in (codes.NOT_FOUND, codes.CONFLICT, codes.IM_A_TEAPOT)
-        if status_code not in case.errors
-    ],
+    GENERIC_ERROR_CASES,
+    ids=[f"{case.method}-{status_code}" for case, status_code in GENERIC_ERROR_CASES],
 )
 async def test_endpoint_generic_error(
     httpx_client: AsyncClient,
