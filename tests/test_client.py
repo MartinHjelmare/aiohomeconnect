@@ -637,24 +637,24 @@ async def test_stream_events_request_error(
 
 
 RETRY_AFTER_CASES = [
-    ("120", 120),
-    (" 1.5 ", 1.5),
-    ("0", 0),
-    ("Wed, 21 Oct 2015 07:28:00 GMT", None),
-    ("soon", None),
-    ("-5", None),
-    ("nan", None),
-    ("inf", None),
-    ("", None),
-    (None, None),
+    ({"Retry-After": "120"}, 120),
+    ({"Retry-After": " 1.5 "}, 1.5),
+    ({"Retry-After": "0"}, 0),
+    ({"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}, None),
+    ({"Retry-After": "soon"}, None),
+    ({"Retry-After": "-5"}, None),
+    ({"Retry-After": "nan"}, None),
+    ({"Retry-After": "inf"}, None),
+    ({"Retry-After": ""}, None),
+    ({}, None),
 ]
 
 
-@pytest.mark.parametrize(("retry_after", "expected"), RETRY_AFTER_CASES)
+@pytest.mark.parametrize(("headers", "expected"), RETRY_AFTER_CASES)
 async def test_rate_limit_error_retry_after(
     httpx_client: AsyncClient,
     httpx_mock: HTTPXMock,
-    retry_after: str | None,
+    headers: dict[str, str],
     expected: float | None,
 ) -> None:
     """Test the Retry-After header of a request rate limit error."""
@@ -664,7 +664,7 @@ async def test_rate_limit_error_retry_after(
         json={
             "error": {"key": "some_error_key", "description": "some_error_description"}
         },
-        headers={} if retry_after is None else {"Retry-After": retry_after},
+        headers=headers,
     )
 
     client = Client(AuthClient(httpx_client, "https://example.com"))
@@ -675,11 +675,11 @@ async def test_rate_limit_error_retry_after(
     assert exc_info.value.retry_after == expected
 
 
-@pytest.mark.parametrize(("retry_after", "expected"), RETRY_AFTER_CASES)
+@pytest.mark.parametrize(("headers", "expected"), RETRY_AFTER_CASES)
 async def test_stream_all_events_rate_limit_retry_after(
     httpx_client: AsyncClient,
     httpx_mock: HTTPXMock,
-    retry_after: str | None,
+    headers: dict[str, str],
     expected: float | None,
 ) -> None:
     """Test the Retry-After header of an event stream rate limit error."""
@@ -689,7 +689,7 @@ async def test_stream_all_events_rate_limit_retry_after(
         json={
             "error": {"key": "some_error_key", "description": "some_error_description"}
         },
-        headers={} if retry_after is None else {"Retry-After": retry_after},
+        headers=headers,
     )
 
     client = Client(AuthClient(httpx_client, "https://example.com"))
