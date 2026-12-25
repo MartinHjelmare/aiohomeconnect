@@ -1,13 +1,24 @@
 """Test the client."""
 
 import json
+from typing import Any
 
 from httpx import AsyncClient, ReadTimeout, RequestError, codes
 import pytest
 from pytest_httpx import HTTPXMock, IteratorStream
 
 from aiohomeconnect.client import AbstractAuth, Client
-from aiohomeconnect.model import ArrayOfEvents, Event, EventKey, EventMessage, EventType
+from aiohomeconnect.model import (
+    ArrayOfEvents,
+    ArrayOfOptions,
+    Event,
+    EventKey,
+    EventMessage,
+    EventType,
+    Option,
+    OptionKey,
+    ProgramKey,
+)
 from aiohomeconnect.model.error import (
     EventStreamInterruptedError,
     ForbiddenError,
@@ -24,6 +35,24 @@ from aiohomeconnect.model.error import (
 TEST_ACCESS_TOKEN = "1234"
 TEST_HA_ID = "SIEMENS-HCS02DWH1-6BE58C26DCC1"
 TEST_EVENT_TYPE = EventType.NOTIFY
+TEST_OPTION = Option(
+    key=OptionKey.BSH_COMMON_DURATION,
+    value=300,
+    display_value="5 min",
+    unit="seconds",
+)
+TEST_OPTION_DATA = {
+    "key": "BSH.Common.Option.Duration",
+    "value": 300,
+    "displayvalue": "5 min",
+    "unit": "seconds",
+}
+TEST_OPTION_KWARGS = {
+    "option_key": OptionKey.BSH_COMMON_DURATION,
+    "value": 300,
+    "display_value": "5 min",
+    "unit": "seconds",
+}
 
 STREAM_EVENT_CASES = [
     (
@@ -632,3 +661,68 @@ async def test_stream_events_request_error(
 
     with pytest.raises(expected_exception):
         await anext(client.stream_all_events())
+
+
+@pytest.mark.parametrize(
+    ("method_name", "kwargs", "expected_data"),
+    [
+        (
+            "start_program",
+            {
+                "program_key": ProgramKey.DISHCARE_DISHWASHER_ECO_50,
+                "options": [TEST_OPTION],
+            },
+            {
+                "key": "Dishcare.Dishwasher.Program.Eco50",
+                "options": [TEST_OPTION_DATA],
+            },
+        ),
+        (
+            "set_selected_program",
+            {
+                "program_key": ProgramKey.DISHCARE_DISHWASHER_ECO_50,
+                "options": [TEST_OPTION],
+            },
+            {
+                "key": "Dishcare.Dishwasher.Program.Eco50",
+                "options": [TEST_OPTION_DATA],
+            },
+        ),
+        (
+            "set_active_program_options",
+            {"array_of_options": ArrayOfOptions([TEST_OPTION])},
+            {"options": [TEST_OPTION_DATA]},
+        ),
+        (
+            "set_selected_program_options",
+            {"array_of_options": ArrayOfOptions([TEST_OPTION])},
+            {"options": [TEST_OPTION_DATA]},
+        ),
+        (
+            "set_active_program_option",
+            TEST_OPTION_KWARGS,
+            TEST_OPTION_DATA,
+        ),
+        (
+            "set_selected_program_option",
+            TEST_OPTION_KWARGS,
+            TEST_OPTION_DATA,
+        ),
+    ],
+)
+async def test_option_display_value_request_key(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    method_name: str,
+    kwargs: dict[str, Any],
+    expected_data: dict[str, Any],
+) -> None:
+    """Test that options in requests use the displayvalue key of the API."""
+    httpx_mock.add_response(method="PUT", status_code=codes.NO_CONTENT)
+
+    client = Client(AuthClient(httpx_client, "https://example.com"))
+    await getattr(client, method_name)(TEST_HA_ID, **kwargs)
+
+    request = httpx_mock.get_request()
+    assert request
+    assert json.loads(request.content) == {"data": expected_data}

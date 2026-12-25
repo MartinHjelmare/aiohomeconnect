@@ -4,8 +4,11 @@ import pytest
 
 from aiohomeconnect.model import (
     ApplianceType,
+    ArrayOfOptions,
     EventKey,
+    Option,
     OptionKey,
+    Program,
     ProgramKey,
     SettingKey,
     StatusKey,
@@ -137,3 +140,26 @@ def test_home_appliance_from_dict_parses_appliance_type() -> None:
     appliance = HomeAppliance.from_dict(payload)
 
     assert appliance.type is ApplianceType.OVEN
+
+
+def test_option_to_dict_uses_api_keys() -> None:
+    """Test that an option is serialized with the keys of the API."""
+    option = Option(
+        key=OptionKey.BSH_COMMON_DURATION,
+        value=300,
+        name="Duration",
+        display_value="5 min",
+        unit="seconds",
+    )
+    option_data = {
+        "key": "BSH.Common.Option.Duration",
+        "value": 300,
+        "name": "Duration",
+        "displayvalue": "5 min",
+        "unit": "seconds",
+    }
+
+    assert option.to_dict() == option_data
+    assert Option.from_dict(option.to_dict()) == option
+    assert ArrayOfOptions([option]).to_dict() == {"options": [option_data]}
+    assert Program(options=[option]).to_dict() == {"options": [option_data]}
