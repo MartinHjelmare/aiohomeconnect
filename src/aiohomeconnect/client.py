@@ -733,7 +733,7 @@ class Client:
             "PUT",
             f"/homeappliances/{ha_id}/settings",
             headers={"Accept-Language": accept_language},
-            data=put_settings.to_dict(),
+            data=put_settings.to_dict()["data"],
         )
         match response.status_code:
             case codes.CONFLICT:
@@ -863,7 +863,7 @@ class Client:
             "PUT",
             f"/homeappliances/{ha_id}/commands",
             headers={"Accept-Language": accept_language},
-            data=put_commands.to_dict(),
+            data=put_commands.to_dict()["data"],
         )
         _raise_generic_error(response)
 
