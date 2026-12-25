@@ -1,0 +1,698 @@
+"""Test the endpoint methods of the client."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import json
+from typing import Any
+
+from httpx import AsyncClient, codes
+import pytest
+from pytest_httpx import HTTPXMock
+
+from aiohomeconnect.client import Client
+from aiohomeconnect.model import (
+    ArrayOfAvailablePrograms,
+    ArrayOfCommands,
+    ArrayOfHomeAppliances,
+    ArrayOfImages,
+    ArrayOfOptions,
+    ArrayOfPrograms,
+    ArrayOfSettings,
+    ArrayOfStatus,
+    CommandKey,
+    GetSetting,
+    HomeAppliance,
+    Language,
+    Option,
+    OptionKey,
+    Program,
+    ProgramDefinition,
+    ProgramKey,
+    PutCommand,
+    PutCommands,
+    PutSetting,
+    PutSettings,
+    SettingKey,
+    Status,
+    StatusKey,
+)
+from aiohomeconnect.model.appliance import ApplianceType
+from aiohomeconnect.model.command import Command
+from aiohomeconnect.model.error import (
+    ActiveProgramNotSetError,
+    Conflict,
+    ConflictError,
+    HomeConnectApiError,
+    NoProgramActiveError,
+    NoProgramSelectedError,
+    NotFoundError,
+    ProgramNotAvailableError,
+    SelectedProgramNotSetError,
+    WrongOperationStateError,
+)
+from aiohomeconnect.model.image import Image
+from aiohomeconnect.model.program import (
+    EnumerateAvailableProgram,
+    EnumerateAvailableProgramConstraints,
+    EnumerateProgram,
+    EnumerateProgramConstraints,
+    Execution,
+    ProgramDefinitionConstraints,
+    ProgramDefinitionOption,
+)
+from aiohomeconnect.model.setting import SettingConstraints
+
+from .test_client import TEST_HA_ID, AuthClient
+
+HOST = "https://example.com"
+APPLIANCE_URL = f"{HOST}/api/homeappliances/{TEST_HA_ID}"
+CONTENT_TYPE = "application/vnd.bsh.sdk.v1+json"
+ERROR_BODY = {"error": {"key": "some_error_key", "description": "some_description"}}
+
+PROGRAM_KEY = ProgramKey.DISHCARE_DISHWASHER_ECO_50
+OPTION_KEY = OptionKey.BSH_COMMON_DURATION
+SETTING_KEY = SettingKey.BSH_COMMON_POWER_STATE
+STATUS_KEY = StatusKey.BSH_COMMON_DOOR_STATE
+COMMAND_KEY = CommandKey.BSH_COMMON_PAUSE_PROGRAM
+POWER_ON = "BSH.Common.EnumType.PowerState.On"
+DOOR_CLOSED = "BSH.Common.EnumType.DoorState.Closed"
+
+APPLIANCE_DATA = {
+    "haId": TEST_HA_ID,
+    "name": "Dishwasher",
+    "type": "Dishwasher",
+    "brand": "Siemens",
+    "vib": "HCS02DWH1",
+    "enumber": "HCS02DWH1/03",
+    "connected": True,
+}
+APPLIANCE = HomeAppliance(
+    ha_id=TEST_HA_ID,
+    name="Dishwasher",
+    type=ApplianceType.DISHWASHER,
+    brand="Siemens",
+    vib="HCS02DWH1",
+    e_number="HCS02DWH1/03",
+    connected=True,
+)
+OPTION_DATA = {"key": OPTION_KEY.value, "value": 3600, "unit": "seconds"}
+OPTION = Option(key=OPTION_KEY, value=3600, unit="seconds")
+PROGRAM_DATA = {"key": PROGRAM_KEY.value, "name": "Eco", "options": [OPTION_DATA]}
+PROGRAM = Program(key=PROGRAM_KEY, name="Eco", options=[OPTION])
+SETTING_DATA = {
+    "key": SETTING_KEY.value,
+    "value": POWER_ON,
+    "type": "BSH.Common.EnumType.PowerState",
+    "constraints": {"allowedvalues": [POWER_ON], "access": "readWrite"},
+}
+SETTING = GetSetting(
+    key=SETTING_KEY,
+    raw_key=SETTING_KEY.value,
+    value=POWER_ON,
+    type="BSH.Common.EnumType.PowerState",
+    constraints=SettingConstraints(allowed_values=[POWER_ON], access="readWrite"),
+)
+STATUS_DATA = {"key": STATUS_KEY.value, "value": DOOR_CLOSED, "name": "Door"}
+STATUS = Status(
+    key=STATUS_KEY, raw_key=STATUS_KEY.value, value=DOOR_CLOSED, name="Door"
+)
+
+
+@dataclass(frozen=True, kw_only=True)
+class EndpointCase:
+    """Describe one endpoint method of the client.
+
+    response_data is the value of "data" in the response body.
+    If response_data and response_content are None, the response has no body.
+    errors maps the status codes that the method handles itself
+    to the error class that the method raises.
+    """
+
+    method: str
+    kwargs: dict[str, Any] = field(default_factory=dict)
+    http_method: str
+    url: str
+    request_body: dict[str, Any] | None = None
+    accept_language: bool = True
+    response_data: dict[str, Any] | None = None
+    response_content: bytes | None = None
+    expected: Any = None
+    errors: dict[int, type[HomeConnectApiError]] = field(default_factory=dict)
+
+
+ENDPOINT_CASES = [
+    EndpointCase(
+        method="get_home_appliances",
+        http_method="GET",
+        url=f"{HOST}/api/homeappliances",
+        accept_language=False,
+        response_data={"homeappliances": [APPLIANCE_DATA]},
+        expected=ArrayOfHomeAppliances(homeappliances=[APPLIANCE]),
+    ),
+    EndpointCase(
+        method="get_specific_appliance",
+        http_method="GET",
+        url=APPLIANCE_URL,
+        accept_language=False,
+        response_data=APPLIANCE_DATA,
+        expected=APPLIANCE,
+    ),
+    EndpointCase(
+        method="get_all_programs",
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/programs",
+        response_data={
+            "programs": [
+                {
+                    "key": PROGRAM_KEY.value,
+                    "constraints": {"available": True, "execution": "selectandstart"},
+                }
+            ],
+            "active": {"key": PROGRAM_KEY.value},
+        },
+        expected=ArrayOfPrograms(
+            programs=[
+                EnumerateProgram(
+                    key=PROGRAM_KEY,
+                    raw_key=PROGRAM_KEY.value,
+                    constraints=EnumerateProgramConstraints(
+                        available=True, execution=Execution.SELECT_AND_START
+                    ),
+                )
+            ],
+            active=Program(key=PROGRAM_KEY),
+        ),
+        errors={codes.CONFLICT: Conflict},
+    ),
+    EndpointCase(
+        method="get_available_programs",
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/programs/available",
+        response_data={
+            "programs": [
+                {
+                    "key": PROGRAM_KEY.value,
+                    "name": "Eco",
+                    "constraints": {"execution": "selectonly"},
+                }
+            ]
+        },
+        expected=ArrayOfAvailablePrograms(
+            programs=[
+                EnumerateAvailableProgram(
+                    key=PROGRAM_KEY,
+                    raw_key=PROGRAM_KEY.value,
+                    name="Eco",
+                    constraints=EnumerateAvailableProgramConstraints(
+                        execution=Execution.SELECT_ONLY
+                    ),
+                )
+            ]
+        ),
+        errors={codes.CONFLICT: WrongOperationStateError},
+    ),
+    EndpointCase(
+        method="get_available_program",
+        kwargs={"program_key": PROGRAM_KEY},
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/programs/available/{PROGRAM_KEY}",
+        response_data={
+            "key": PROGRAM_KEY.value,
+            "options": [
+                {
+                    "key": OPTION_KEY.value,
+                    "type": "Int",
+                    "unit": "seconds",
+                    "constraints": {"min": 60, "max": 86340, "stepsize": 60},
+                }
+            ],
+        },
+        expected=ProgramDefinition(
+            key=PROGRAM_KEY,
+            options=[
+                ProgramDefinitionOption(
+                    key=OPTION_KEY,
+                    type="Int",
+                    unit="seconds",
+                    constraints=ProgramDefinitionConstraints(
+                        min=60, max=86340, step_size=60
+                    ),
+                )
+            ],
+        ),
+        errors={codes.CONFLICT: ProgramNotAvailableError},
+    ),
+    EndpointCase(
+        method="get_active_program",
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/programs/active",
+        response_data=PROGRAM_DATA,
+        expected=PROGRAM,
+        errors={codes.NOT_FOUND: NoProgramActiveError, codes.CONFLICT: ConflictError},
+    ),
+    EndpointCase(
+        method="start_program",
+        kwargs={"program_key": PROGRAM_KEY, "options": [OPTION]},
+        http_method="PUT",
+        url=f"{APPLIANCE_URL}/programs/active",
+        request_body={"data": {"key": PROGRAM_KEY.value, "options": [OPTION_DATA]}},
+        errors={codes.CONFLICT: ConflictError},
+    ),
+    EndpointCase(
+        method="stop_program",
+        http_method="DELETE",
+        url=f"{APPLIANCE_URL}/programs/active",
+        errors={codes.CONFLICT: WrongOperationStateError},
+    ),
+    EndpointCase(
+        method="get_active_program_options",
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/programs/active/options",
+        response_data={"options": [OPTION_DATA]},
+        expected=ArrayOfOptions(options=[OPTION]),
+        errors={codes.NOT_FOUND: NoProgramActiveError},
+    ),
+    EndpointCase(
+        method="set_active_program_options",
+        kwargs={"array_of_options": ArrayOfOptions(options=[OPTION])},
+        http_method="PUT",
+        url=f"{APPLIANCE_URL}/programs/active/options",
+        request_body={"data": {"options": [OPTION_DATA]}},
+        errors={codes.CONFLICT: ActiveProgramNotSetError},
+    ),
+    EndpointCase(
+        method="get_active_program_option",
+        kwargs={"option_key": OPTION_KEY},
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/programs/active/options/{OPTION_KEY}",
+        response_data=OPTION_DATA,
+        expected=OPTION,
+        errors={codes.NOT_FOUND: NoProgramActiveError},
+    ),
+    EndpointCase(
+        method="set_active_program_option",
+        kwargs={"option_key": OPTION_KEY, "value": 3600, "unit": "seconds"},
+        http_method="PUT",
+        url=f"{APPLIANCE_URL}/programs/active/options/{OPTION_KEY}",
+        request_body={"data": OPTION_DATA},
+        errors={codes.CONFLICT: ActiveProgramNotSetError},
+    ),
+    EndpointCase(
+        method="get_selected_program",
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/programs/selected",
+        response_data=PROGRAM_DATA,
+        expected=PROGRAM,
+        errors={codes.NOT_FOUND: NoProgramSelectedError},
+    ),
+    EndpointCase(
+        method="set_selected_program",
+        kwargs={"program_key": PROGRAM_KEY, "name": "Eco"},
+        http_method="PUT",
+        url=f"{APPLIANCE_URL}/programs/selected",
+        request_body={"data": {"key": PROGRAM_KEY.value, "name": "Eco"}},
+        errors={codes.CONFLICT: ConflictError},
+    ),
+    EndpointCase(
+        method="get_selected_program_options",
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/programs/selected/options",
+        response_data={"options": [OPTION_DATA]},
+        expected=ArrayOfOptions(options=[OPTION]),
+        errors={codes.NOT_FOUND: NoProgramSelectedError},
+    ),
+    EndpointCase(
+        method="set_selected_program_options",
+        kwargs={"array_of_options": ArrayOfOptions(options=[OPTION])},
+        http_method="PUT",
+        url=f"{APPLIANCE_URL}/programs/selected/options",
+        request_body={"data": {"options": [OPTION_DATA]}},
+        errors={codes.CONFLICT: SelectedProgramNotSetError},
+    ),
+    EndpointCase(
+        method="get_selected_program_option",
+        kwargs={"option_key": OPTION_KEY},
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/programs/selected/options/{OPTION_KEY}",
+        response_data=OPTION_DATA,
+        expected=OPTION,
+        errors={codes.NOT_FOUND: NoProgramSelectedError},
+    ),
+    EndpointCase(
+        method="set_selected_program_option",
+        kwargs={"option_key": OPTION_KEY, "value": 3600, "unit": "seconds"},
+        http_method="PUT",
+        url=f"{APPLIANCE_URL}/programs/selected/options/{OPTION_KEY}",
+        request_body={"data": OPTION_DATA},
+        errors={codes.CONFLICT: SelectedProgramNotSetError},
+    ),
+    EndpointCase(
+        method="get_images",
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/images",
+        response_data={
+            "images": [
+                {
+                    "key": "Dishcare.Dishwasher.Image.Inside",
+                    "imagekey": "abc123",
+                    "timestamp": 1733611453,
+                    "quality": "high",
+                }
+            ]
+        },
+        expected=ArrayOfImages(
+            images=[
+                Image(
+                    key="Dishcare.Dishwasher.Image.Inside",
+                    image_key="abc123",
+                    timestamp=1733611453,
+                    quality="high",
+                )
+            ]
+        ),
+    ),
+    EndpointCase(
+        method="get_image",
+        kwargs={"image_key": "abc123"},
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/images/abc123",
+        accept_language=False,
+        response_content=b"\xff\xd8\xff\xe0image",
+        expected=b"\xff\xd8\xff\xe0image",
+        errors={codes.NOT_FOUND: NotFoundError},
+    ),
+    EndpointCase(
+        method="get_settings",
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/settings",
+        response_data={"settings": [SETTING_DATA]},
+        expected=ArrayOfSettings(settings=[SETTING]),
+    ),
+    EndpointCase(
+        method="set_settings",
+        kwargs={
+            "put_settings": PutSettings(
+                data=[PutSetting(key=SETTING_KEY, value=POWER_ON)]
+            )
+        },
+        http_method="PUT",
+        url=f"{APPLIANCE_URL}/settings",
+        # This is the body that the client sends today. The extra "data"
+        # level is probably wrong and its fix is separate work.
+        request_body={
+            "data": {"data": [{"key": SETTING_KEY.value, "value": POWER_ON}]}
+        },
+        errors={codes.CONFLICT: ConflictError},
+    ),
+    EndpointCase(
+        method="get_setting",
+        kwargs={"setting_key": SETTING_KEY},
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/settings/{SETTING_KEY}",
+        response_data=SETTING_DATA,
+        expected=SETTING,
+        errors={codes.NOT_FOUND: NotFoundError, codes.CONFLICT: ConflictError},
+    ),
+    EndpointCase(
+        method="set_setting",
+        kwargs={"setting_key": SETTING_KEY, "value": POWER_ON},
+        http_method="PUT",
+        url=f"{APPLIANCE_URL}/settings/{SETTING_KEY}",
+        request_body={"data": {"key": SETTING_KEY.value, "value": POWER_ON}},
+        errors={codes.NOT_FOUND: NotFoundError, codes.CONFLICT: ConflictError},
+    ),
+    EndpointCase(
+        method="get_status",
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/status",
+        response_data={"status": [STATUS_DATA]},
+        expected=ArrayOfStatus(status=[STATUS]),
+        errors={codes.CONFLICT: ConflictError},
+    ),
+    EndpointCase(
+        method="get_status_value",
+        kwargs={"status_key": STATUS_KEY},
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/status/{STATUS_KEY}",
+        response_data=STATUS_DATA,
+        expected=STATUS,
+        errors={codes.NOT_FOUND: NotFoundError, codes.CONFLICT: ConflictError},
+    ),
+    EndpointCase(
+        method="get_available_commands",
+        http_method="GET",
+        url=f"{APPLIANCE_URL}/commands",
+        response_data={"commands": [{"key": COMMAND_KEY.value, "name": "Pause"}]},
+        expected=ArrayOfCommands(commands=[Command(key=COMMAND_KEY, name="Pause")]),
+    ),
+    EndpointCase(
+        method="put_commands",
+        kwargs={
+            "put_commands": PutCommands(data=[PutCommand(key=COMMAND_KEY, value=True)])
+        },
+        http_method="PUT",
+        url=f"{APPLIANCE_URL}/commands",
+        # This is the body that the client sends today. The extra "data"
+        # level is probably wrong and its fix is separate work.
+        request_body={"data": {"data": [{"key": COMMAND_KEY.value, "value": True}]}},
+    ),
+    EndpointCase(
+        method="put_command",
+        kwargs={"command_key": COMMAND_KEY, "value": True},
+        http_method="PUT",
+        url=f"{APPLIANCE_URL}/commands/{COMMAND_KEY}",
+        request_body={"data": {"key": COMMAND_KEY.value, "value": True}},
+    ),
+]
+
+ENDPOINT_CASE_IDS = [case.method for case in ENDPOINT_CASES]
+
+# The body that the client sends today for an option with a display value.
+# The model reads "displayvalue" but writes "display_value".
+FULL_OPTION_BODY = {
+    "key": OPTION_KEY.value,
+    "value": 3600,
+    "name": "Duration",
+    "display_value": "1 h",
+    "unit": "seconds",
+}
+FULL_OPTION_KWARGS = {
+    "option_key": OPTION_KEY,
+    "value": 3600,
+    "name": "Duration",
+    "display_value": "1 h",
+    "unit": "seconds",
+}
+
+# Calls with all optional arguments. Only the request test uses these cases.
+FULL_ARGUMENT_CASES = [
+    EndpointCase(
+        method="start_program",
+        kwargs={"program_key": PROGRAM_KEY, "name": "Eco", "options": [OPTION]},
+        http_method="PUT",
+        url=f"{APPLIANCE_URL}/programs/active",
+        request_body={
+            "data": {"key": PROGRAM_KEY.value, "name": "Eco", "options": [OPTION_DATA]}
+        },
+    ),
+    EndpointCase(
+        method="set_selected_program",
+        kwargs={"program_key": PROGRAM_KEY, "name": "Eco", "options": [OPTION]},
+        http_method="PUT",
+        url=f"{APPLIANCE_URL}/programs/selected",
+        request_body={
+            "data": {"key": PROGRAM_KEY.value, "name": "Eco", "options": [OPTION_DATA]}
+        },
+    ),
+    EndpointCase(
+        method="set_active_program_option",
+        kwargs=FULL_OPTION_KWARGS,
+        http_method="PUT",
+        url=f"{APPLIANCE_URL}/programs/active/options/{OPTION_KEY}",
+        request_body={"data": FULL_OPTION_BODY},
+    ),
+    EndpointCase(
+        method="set_selected_program_option",
+        kwargs=FULL_OPTION_KWARGS,
+        http_method="PUT",
+        url=f"{APPLIANCE_URL}/programs/selected/options/{OPTION_KEY}",
+        request_body={"data": FULL_OPTION_BODY},
+    ),
+]
+
+
+def _call_args(case: EndpointCase) -> tuple[str, ...]:
+    """Return the positional arguments of the endpoint method."""
+    return () if case.method == "get_home_appliances" else (TEST_HA_ID,)
+
+
+async def _call(httpx_client: AsyncClient, case: EndpointCase, **kwargs: Any) -> Any:
+    """Call the endpoint method of the case."""
+    client = Client(AuthClient(httpx_client, HOST))
+    method = getattr(client, case.method)
+    return await method(*_call_args(case), **case.kwargs, **kwargs)
+
+
+def test_all_endpoint_methods_have_a_case() -> None:
+    """Test that each public endpoint method of the client has a case."""
+    endpoint_methods = {
+        name
+        for name in vars(Client)
+        if not name.startswith("_") and not name.startswith("stream_")
+    }
+    assert endpoint_methods == set(ENDPOINT_CASE_IDS)
+
+
+@pytest.mark.parametrize(
+    "case",
+    ENDPOINT_CASES + FULL_ARGUMENT_CASES,
+    ids=ENDPOINT_CASE_IDS
+    + [f"{case.method}-all_arguments" for case in FULL_ARGUMENT_CASES],
+)
+async def test_endpoint_request(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    case: EndpointCase,
+) -> None:
+    """Test the request and the parsed response of an endpoint method."""
+    if case.response_data is not None:
+        httpx_mock.add_response(
+            method=case.http_method, url=case.url, json={"data": case.response_data}
+        )
+    elif case.response_content is not None:
+        httpx_mock.add_response(
+            method=case.http_method,
+            url=case.url,
+            content=case.response_content,
+            headers={"Content-Type": "image/jpeg"},
+        )
+    else:
+        httpx_mock.add_response(
+            method=case.http_method, url=case.url, status_code=codes.NO_CONTENT
+        )
+
+    result = await _call(httpx_client, case)
+
+    assert result == case.expected
+    request = httpx_mock.get_request()
+    assert request
+    assert request.headers["authorization"] == "Bearer 1234"
+    assert request.headers["accept"] == CONTENT_TYPE
+    if case.accept_language:
+        assert request.headers["accept-language"] == Language.EN
+    else:
+        assert "accept-language" not in request.headers
+    if case.request_body is None:
+        assert request.content == b""
+        assert "content-type" not in request.headers
+    else:
+        assert json.loads(request.content) == case.request_body
+        assert request.headers["content-type"] == CONTENT_TYPE
+
+
+@pytest.mark.parametrize(
+    ("accept_language", "expected_header"),
+    [(Language.DE, "de-DE"), (Language.EN_GB, "en-GB"), (None, None)],
+)
+@pytest.mark.parametrize(
+    "case",
+    [case for case in ENDPOINT_CASES if case.accept_language],
+    ids=[case.method for case in ENDPOINT_CASES if case.accept_language],
+)
+async def test_endpoint_accept_language(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    case: EndpointCase,
+    accept_language: Language | None,
+    expected_header: str | None,
+) -> None:
+    """Test the Accept-Language header of an endpoint method."""
+    # The request is checked before the response is parsed,
+    # so an error response is enough here.
+    httpx_mock.add_response(
+        method=case.http_method,
+        url=case.url,
+        status_code=codes.IM_A_TEAPOT,
+        json=ERROR_BODY,
+    )
+
+    with pytest.raises(HomeConnectApiError):
+        await _call(httpx_client, case, accept_language=accept_language)
+
+    request = httpx_mock.get_request()
+    assert request
+    assert request.headers.get("accept-language") == expected_header
+
+
+@pytest.mark.parametrize(
+    ("case", "status_code", "exception"),
+    [
+        (case, status_code, exception)
+        for case in ENDPOINT_CASES
+        for status_code, exception in case.errors.items()
+    ],
+    ids=[
+        f"{case.method}-{status_code}"
+        for case in ENDPOINT_CASES
+        for status_code in case.errors
+    ],
+)
+async def test_endpoint_specific_error(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    case: EndpointCase,
+    status_code: int,
+    exception: type[HomeConnectApiError],
+) -> None:
+    """Test the errors that an endpoint method maps itself."""
+    httpx_mock.add_response(
+        method=case.http_method,
+        url=case.url,
+        status_code=status_code,
+        json=ERROR_BODY,
+    )
+
+    with pytest.raises(exception) as exc_info:
+        await _call(httpx_client, case)
+
+    assert type(exc_info.value) is exception
+    assert exc_info.value.key == "some_error_key"
+    assert exc_info.value.description == "some_description"
+
+
+@pytest.mark.parametrize(
+    ("case", "status_code"),
+    [
+        (case, status_code)
+        for case in ENDPOINT_CASES
+        for status_code in (codes.NOT_FOUND, codes.CONFLICT, codes.IM_A_TEAPOT)
+        if status_code not in case.errors
+    ],
+    ids=[
+        f"{case.method}-{status_code}"
+        for case in ENDPOINT_CASES
+        for status_code in (codes.NOT_FOUND, codes.CONFLICT, codes.IM_A_TEAPOT)
+        if status_code not in case.errors
+    ],
+)
+async def test_endpoint_generic_error(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    case: EndpointCase,
+    status_code: int,
+) -> None:
+    """Test that an error status the method does not map gives a generic error."""
+    httpx_mock.add_response(
+        method=case.http_method,
+        url=case.url,
+        status_code=status_code,
+        json=ERROR_BODY,
+    )
+
+    with pytest.raises(HomeConnectApiError) as exc_info:
+        await _call(httpx_client, case)
+
+    assert type(exc_info.value) is HomeConnectApiError
+    assert exc_info.value.key == "some_error_key"
+    assert exc_info.value.description == "some_description"
