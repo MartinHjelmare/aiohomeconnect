@@ -42,7 +42,6 @@ from aiohomeconnect.model.appliance import ApplianceType
 from aiohomeconnect.model.command import Command
 from aiohomeconnect.model.error import (
     ActiveProgramNotSetError,
-    Conflict,
     ConflictError,
     HomeConnectApiError,
     HomeConnectError,
@@ -202,7 +201,7 @@ ENDPOINT_CASES = [
             ],
             active=Program(key=PROGRAM_KEY, raw_key=PROGRAM_KEY.value),
         ),
-        errors={codes.CONFLICT: Conflict},
+        errors={codes.CONFLICT: ConflictError},
     ),
     EndpointCase(
         method="get_available_programs",

@@ -2,7 +2,12 @@
 
 import pytest
 
-from aiohomeconnect.model.error import HomeConnectApiError, TooManyRequestsError
+from aiohomeconnect.model.error import (
+    Conflict,
+    ConflictError,
+    HomeConnectApiError,
+    TooManyRequestsError,
+)
 
 API_ERROR_CLASSES = [HomeConnectApiError, *HomeConnectApiError.__subclasses__()]
 
@@ -43,3 +48,8 @@ def test_api_error_equality_is_identity(
 
     assert error == error  # noqa: PLR0124
     assert error != other_error
+
+
+def test_conflict_is_alias_of_conflict_error() -> None:
+    """Test that the deprecated name is the same class as ConflictError."""
+    assert Conflict is ConflictError
