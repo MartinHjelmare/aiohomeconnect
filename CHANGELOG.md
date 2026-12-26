@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.45.0 (2026-12-26)
+
+### Features
+
+- Export all public models and errors from aiohomeconnect.model
+  ([#243](https://github.com/MartinHjelmare/aiohomeconnect/pull/243),
+  [`a04574a`](https://github.com/MartinHjelmare/aiohomeconnect/commit/a04574a9fce78f089c0edf50c6bc422eb10156df))
+
+
 ## v0.44.1 (2026-12-26)
 
 ### Bug Fixes
