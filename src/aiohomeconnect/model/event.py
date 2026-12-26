@@ -52,10 +52,11 @@ class EventMessage:
     @classmethod
     def from_server_sent_event(cls, sse: ServerSentEvent) -> EventMessage:
         """Create an EventMessage instance from a server sent event."""
+        event_type = EventType(sse.event)
         if not sse.data:
             return cls(
                 ha_id=sse.id,
-                type=EventType(sse.event),
+                type=event_type,
                 data=ArrayOfEvents([]),
             )
         data = json.loads(sse.data)
@@ -65,7 +66,7 @@ class EventMessage:
             events = ArrayOfEvents([Event.from_dict(data)])
         return cls(
             ha_id=sse.id,
-            type=EventType(sse.event),
+            type=event_type,
             data=events,
         )
 

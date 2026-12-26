@@ -705,11 +705,13 @@ async def test_stream_events_invalid_event_data(
     assert isinstance(exc_info.value.__cause__, cause)
 
 
-async def test_stream_all_events_ignore_keep_alive(
+@pytest.mark.parametrize("event_type", [EventType.KEEP_ALIVE, "UNKNOWN"])
+async def test_stream_all_events_ignore_event_type(
     httpx_client: AsyncClient,
     httpx_mock: HTTPXMock,
+    event_type: str,
 ) -> None:
-    """Test stream all events with keep-alive events."""
+    """Test stream all events with ignored event types."""
     httpx_mock.add_response(
         url="https://example.com/api/homeappliances/events",
         stream=IteratorStream(
@@ -718,7 +720,7 @@ async def test_stream_all_events_ignore_keep_alive(
                     [
                         f"id: {TEST_HA_ID}",
                         "data:",
-                        f"event: {EventType.KEEP_ALIVE}",
+                        f"event: {event_type}",
                         "\n",
                     ]
                 ).encode(),
@@ -747,11 +749,13 @@ async def test_stream_all_events_ignore_keep_alive(
     ]
 
 
-async def test_stream_events_ignore_keep_alive(
+@pytest.mark.parametrize("event_type", [EventType.KEEP_ALIVE, "UNKNOWN"])
+async def test_stream_events_ignore_event_type(
     httpx_client: AsyncClient,
     httpx_mock: HTTPXMock,
+    event_type: str,
 ) -> None:
-    """Test stream events from a specific home appliance with keep-alive events."""
+    """Test stream events from a home appliance with ignored event types."""
     httpx_mock.add_response(
         url=f"https://example.com/api/homeappliances/{TEST_HA_ID}/events",
         stream=IteratorStream(
@@ -760,7 +764,7 @@ async def test_stream_events_ignore_keep_alive(
                     [
                         f"id: {TEST_HA_ID}",
                         "data:",
-                        f"event: {EventType.KEEP_ALIVE}",
+                        f"event: {event_type}",
                         "\n",
                     ]
                 ).encode(),

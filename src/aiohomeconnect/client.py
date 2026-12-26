@@ -77,6 +77,8 @@ REQUEST_TIMEOUT = Timeout(5, read=30)
 # We use 60 seconds timeout because at least every 55 seconds a KEEP-ALIVE event
 # will be sent. See https://api-docs.home-connect.com/events/#availability-matrix
 STREAM_TIMEOUT = Timeout(60)
+# All event types but KEEP-ALIVE, which only keeps the connection open.
+STREAM_EVENT_TYPES = frozenset(EventType) - {EventType.KEEP_ALIVE}
 
 
 def _error_dict(response: Response) -> dict[str, Any]:
@@ -886,7 +888,7 @@ class Client:
             async for sse in event_source.aiter_sse():
                 LOGGER.debug("Event: %s", sse)
 
-                if sse.event not in EventType or sse.event == EventType.KEEP_ALIVE:
+                if sse.event not in STREAM_EVENT_TYPES:
                     continue
                 try:
                     event_message = EventMessage.from_server_sent_event(sse)
