@@ -15,6 +15,7 @@ from aiohomeconnect.model import (
     EventKey,
     EventMessage,
     EventType,
+    Language,
     Option,
     OptionKey,
     ProgramKey,
@@ -793,3 +794,52 @@ async def test_stream_all_events_rate_limit_retry_after(
 
     assert exc_info.value.key == "some_error_key"
     assert exc_info.value.retry_after == expected
+
+
+STREAM_LANGUAGE_CASES = [(Language.DE, "de-DE"), (None, None)]
+
+
+@pytest.mark.parametrize(("accept_language", "expected_header"), STREAM_LANGUAGE_CASES)
+async def test_stream_all_events_accept_language(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    accept_language: Language | None,
+    expected_header: str | None,
+) -> None:
+    """Test the Accept-Language header of the event stream of all appliances."""
+    httpx_mock.add_response(
+        url="https://example.com/api/homeappliances/events",
+        stream=IteratorStream([]),
+        headers={"Content-Type": "text/event-stream"},
+    )
+
+    client = Client(AuthClient(httpx_client, "https://example.com"))
+    stream = client.stream_all_events(accept_language=accept_language)
+
+    assert [event async for event in stream] == [None]
+    request = httpx_mock.get_request()
+    assert request
+    assert request.headers.get("accept-language") == expected_header
+
+
+@pytest.mark.parametrize(("accept_language", "expected_header"), STREAM_LANGUAGE_CASES)
+async def test_stream_events_accept_language(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    accept_language: Language | None,
+    expected_header: str | None,
+) -> None:
+    """Test the Accept-Language header of the event stream of one appliance."""
+    httpx_mock.add_response(
+        url=f"https://example.com/api/homeappliances/{TEST_HA_ID}/events",
+        stream=IteratorStream([]),
+        headers={"Content-Type": "text/event-stream"},
+    )
+
+    client = Client(AuthClient(httpx_client, "https://example.com"))
+    stream = client.stream_events(TEST_HA_ID, accept_language=accept_language)
+
+    assert [event async for event in stream] == [None]
+    request = httpx_mock.get_request()
+    assert request
+    assert request.headers.get("accept-language") == expected_header
