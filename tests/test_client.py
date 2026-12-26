@@ -297,7 +297,7 @@ async def test_generic_http_error(
     httpx_client: AsyncClient,
     httpx_mock: HTTPXMock,
     status_code: int,
-    exception: type[Exception],
+    exception: type[HomeConnectApiError],
 ) -> None:
     """Test stream all events http error."""
     httpx_mock.add_response(
@@ -310,8 +310,10 @@ async def test_generic_http_error(
 
     client = Client(AuthClient(httpx_client, "https://example.com"))
 
-    with pytest.raises(exception):
+    with pytest.raises(exception) as exc_info:
         await client.get_home_appliances()
+
+    assert exc_info.value.status_code == status_code
 
 
 async def test_generic_http_error_no_content(
@@ -326,8 +328,10 @@ async def test_generic_http_error_no_content(
 
     client = Client(AuthClient(httpx_client, "https://example.com"))
 
-    with pytest.raises(HomeConnectApiError):
+    with pytest.raises(HomeConnectApiError) as exc_info:
         await client.get_home_appliances()
+
+    assert exc_info.value.status_code == codes.IM_A_TEAPOT
 
 
 @pytest.mark.parametrize(
@@ -369,6 +373,27 @@ async def test_http_error_non_json_body(
     assert exc_info.value.description == (
         f"Unknown HTTP error (Status code: {status_code}): {body}"
     )
+    assert exc_info.value.status_code == status_code
+
+
+async def test_http_error_body_status_code_ignored(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+) -> None:
+    """Test that a status code in the error body does not replace the real one."""
+    httpx_mock.add_response(
+        url="https://example.com/api/homeappliances",
+        status_code=codes.SERVICE_UNAVAILABLE,
+        json={"error": {"key": "some_error_key", "status_code": "invalid"}},
+    )
+
+    client = Client(AuthClient(httpx_client, "https://example.com"))
+
+    with pytest.raises(HomeConnectApiError) as exc_info:
+        await client.get_home_appliances()
+
+    assert exc_info.value.key == "some_error_key"
+    assert exc_info.value.status_code == codes.SERVICE_UNAVAILABLE
 
 
 async def test_http_error_body_text_truncated(
@@ -412,6 +437,7 @@ async def test_rate_limit_error(
     assert exc_info.value.key == "some_error_key"
     assert exc_info.value.description == "some_error_description"
     assert exc_info.value.retry_after == 1
+    assert exc_info.value.status_code == codes.TOO_MANY_REQUESTS
 
 
 async def test_request_error(
@@ -483,7 +509,7 @@ async def test_stream_all_events_http_error(
     httpx_client: AsyncClient,
     httpx_mock: HTTPXMock,
     status_code: int,
-    exception: type[Exception],
+    exception: type[HomeConnectApiError],
 ) -> None:
     """Test stream all events http error."""
     httpx_mock.add_response(
@@ -496,8 +522,10 @@ async def test_stream_all_events_http_error(
 
     client = Client(AuthClient(httpx_client, "https://example.com"))
 
-    with pytest.raises(exception):
+    with pytest.raises(exception) as exc_info:
         await anext(client.stream_all_events())
+
+    assert exc_info.value.status_code == status_code
 
 
 @pytest.mark.parametrize(
@@ -532,6 +560,7 @@ async def test_stream_all_events_http_error_non_json_body(
         f"Unknown HTTP error (Status code: {status_code}): "
         "<html><body>Service Unavailable</body></html>"
     )
+    assert exc_info.value.status_code == status_code
 
 
 @pytest.mark.parametrize(
@@ -669,7 +698,7 @@ async def test_stream_events_http_error(
     httpx_client: AsyncClient,
     httpx_mock: HTTPXMock,
     status_code: int,
-    exception: type[Exception],
+    exception: type[HomeConnectApiError],
 ) -> None:
     """Test stream events from a specific home appliance http error."""
     httpx_mock.add_response(
@@ -682,8 +711,10 @@ async def test_stream_events_http_error(
 
     client = Client(AuthClient(httpx_client, "https://example.com"))
 
-    with pytest.raises(exception):
+    with pytest.raises(exception) as exc_info:
         await anext(client.stream_events(TEST_HA_ID))
+
+    assert exc_info.value.status_code == status_code
 
 
 @pytest.mark.parametrize(

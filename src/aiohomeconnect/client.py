@@ -99,10 +99,19 @@ def _error_dict(response: Response) -> dict[str, Any]:
     return {"key": "unknown", "description": description}
 
 
+def _api_error[ErrorT: HomeConnectApiError](
+    error_class: type[ErrorT], response: Response
+) -> ErrorT:
+    """Return the error of the given class for an error response."""
+    return error_class.from_dict(
+        {**_error_dict(response), "status_code": response.status_code}
+    )
+
+
 def _raise_generic_error(response: Response) -> None:
     """Raise a generic error if the response is an error."""
     if response.is_error:
-        raise HomeConnectApiError.from_dict(_error_dict(response))
+        raise _api_error(HomeConnectApiError, response)
 
 
 _STATUS_ERRORS: dict[int, type[HomeConnectApiError]] = {
@@ -139,7 +148,7 @@ def _raise_for_status(response: Response) -> None:
     """
     if (error_class := _STATUS_ERRORS.get(response.status_code)) is None:
         return
-    error = error_class.from_dict(_error_dict(response))
+    error = _api_error(error_class, response)
     if isinstance(error, TooManyRequestsError):
         error.retry_after = _parse_retry_after(response.headers.get("Retry-After"))
     raise error
@@ -268,7 +277,7 @@ class Client:
             data=data,
         )
         if errors and (error_class := errors.get(response.status_code)):
-            raise error_class.from_dict(_error_dict(response))
+            raise _api_error(error_class, response)
         _raise_generic_error(response)
         return response
 

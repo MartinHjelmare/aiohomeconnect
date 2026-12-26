@@ -798,6 +798,7 @@ async def test_endpoint_specific_error(
     assert type(exc_info.value) is exception
     assert exc_info.value.key == "some_error_key"
     assert exc_info.value.description == "some_description"
+    assert exc_info.value.status_code == status_code
 
 
 @pytest.mark.parametrize(
@@ -825,3 +826,4 @@ async def test_endpoint_generic_error(
     assert type(exc_info.value) is HomeConnectApiError
     assert exc_info.value.key == "some_error_key"
     assert exc_info.value.description == "some_description"
+    assert exc_info.value.status_code == status_code
