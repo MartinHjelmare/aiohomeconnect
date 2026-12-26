@@ -152,6 +152,7 @@ class Option(DataClassJSONMixin):
         """Config for mashumaro."""
 
         omit_none = True
+        serialize_by_alias = True
 
 
 @dataclass

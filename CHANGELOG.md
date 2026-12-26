@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.43.2 (2026-12-26)
+
+### Bug Fixes
+
+- Send the list as the body of set_settings and put_commands
+  ([#228](https://github.com/MartinHjelmare/aiohomeconnect/pull/228),
+  [`62f2a37`](https://github.com/MartinHjelmare/aiohomeconnect/commit/62f2a37d1c9280776b994444cc2c1504461bd94e))
+
+
 ## v0.43.1 (2026-12-26)
 
 ### Bug Fixes
