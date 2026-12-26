@@ -45,6 +45,8 @@ from aiohomeconnect.model.error import (
     Conflict,
     ConflictError,
     HomeConnectApiError,
+    HomeConnectError,
+    HomeConnectResponseError,
     NoProgramActiveError,
     NoProgramSelectedError,
     NotFoundError,
@@ -579,6 +581,17 @@ NO_BODY_PARAMS = [
 ACCEPT_LANGUAGE_CASES = [
     case for case in ENDPOINT_CASES if case.accept_language is not None
 ]
+MODEL_CASES = [case for case in ENDPOINT_CASES if "json" in case.response]
+INVALID_BODY_PARAMS = [
+    pytest.param({"html": "<html>Bad gateway</html>"}, id="html"),
+    pytest.param({"content": b""}, id="empty"),
+    pytest.param({"content": b"\xff\xfe"}, id="not_utf8"),
+    pytest.param({"content": b"null"}, id="json_null"),
+    pytest.param({"json": []}, id="json_list"),
+    pytest.param({"json": {}}, id="no_data"),
+    pytest.param({"json": {"data": None}}, id="data_null"),
+    pytest.param({"json": {"data": []}}, id="data_list"),
+]
 SPECIFIC_ERROR_CASES = [
     (case, status_code, exception)
     for case in ENDPOINT_CASES
@@ -635,6 +648,68 @@ async def test_endpoint_request(
     assert request.headers["authorization"] == "Bearer 1234"
     assert request.headers["accept"] == CONTENT_TYPE
     assert request.headers.get("accept-language") == case.accept_language
+
+
+@pytest.mark.parametrize("response", INVALID_BODY_PARAMS)
+@pytest.mark.parametrize("case", MODEL_CASES, ids=_case_ids(MODEL_CASES))
+async def test_endpoint_invalid_response_body(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    case: EndpointCase,
+    response: dict[str, Any],
+) -> None:
+    """Test that a success response with an invalid body gives a library error."""
+    httpx_mock.add_response(method=case.http_method, url=case.url, **response)
+
+    with pytest.raises(
+        HomeConnectResponseError,
+        match=r"^Invalid response body \(Status code: 200\): \w+: ",
+    ) as exc_info:
+        await _call(httpx_client, case)
+
+    assert isinstance(exc_info.value, HomeConnectError)
+    assert exc_info.value.__cause__ is not None
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param({}, id="missing_field"),
+        pytest.param({"status": "invalid"}, id="wrong_field_type"),
+        pytest.param({"status": [{"key": STATUS_KEY.value}]}, id="invalid_item"),
+    ],
+)
+async def test_invalid_response_model_data(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    data: dict[str, Any],
+) -> None:
+    """Test that response data that does not fit the model gives a library error."""
+    httpx_mock.add_response(url=f"{APPLIANCE_URL}/status", json={"data": data})
+    client = Client(AuthClient(httpx_client, HOST))
+
+    with pytest.raises(HomeConnectResponseError, match='Field "status"'):
+        await client.get_status(TEST_HA_ID)
+
+
+async def test_invalid_response_error_text_truncated(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+) -> None:
+    """Test that a long parse error is truncated in the library error."""
+    httpx_mock.add_response(
+        url=f"{APPLIANCE_URL}/status", json={"data": {"status": "x" * 500}}
+    )
+    client = Client(AuthClient(httpx_client, HOST))
+
+    with pytest.raises(HomeConnectResponseError) as exc_info:
+        await client.get_status(TEST_HA_ID)
+
+    cause = str(exc_info.value.__cause__)
+    assert len(cause) > 500
+    assert str(exc_info.value) == (
+        "Invalid response body (Status code: 200): InvalidFieldValue: " + cause[:200]
+    )
 
 
 @pytest.mark.parametrize("case", BODY_PARAMS)
