@@ -417,15 +417,19 @@ ENDPOINT_CASES = [
         method="set_settings",
         kwargs={
             "put_settings": PutSettings(
-                data=[PutSetting(key=SETTING_KEY, value=POWER_ON)]
+                data=[
+                    PutSetting(key=SettingKey.BSH_COMMON_CHILD_LOCK, value=True),
+                    PutSetting(key=SETTING_KEY, value=POWER_ON),
+                ]
             )
         },
         http_method="PUT",
         url=f"{APPLIANCE_URL}/settings",
-        # This is the body that the client sends today. The extra "data"
-        # level is probably wrong and its fix is separate work.
         request_body={
-            "data": {"data": [{"key": SETTING_KEY.value, "value": POWER_ON}]}
+            "data": [
+                {"key": SettingKey.BSH_COMMON_CHILD_LOCK.value, "value": True},
+                {"key": SETTING_KEY.value, "value": POWER_ON},
+            ]
         },
         errors={codes.CONFLICT: ConflictError},
     ),
@@ -475,13 +479,21 @@ ENDPOINT_CASES = [
     EndpointCase(
         method="put_commands",
         kwargs={
-            "put_commands": PutCommands(data=[PutCommand(key=COMMAND_KEY, value=True)])
+            "put_commands": PutCommands(
+                data=[
+                    PutCommand(key=COMMAND_KEY, value=True),
+                    PutCommand(key=CommandKey.BSH_COMMON_OPEN_DOOR, value=True),
+                ]
+            )
         },
         http_method="PUT",
         url=f"{APPLIANCE_URL}/commands",
-        # This is the body that the client sends today. The extra "data"
-        # level is probably wrong and its fix is separate work.
-        request_body={"data": {"data": [{"key": COMMAND_KEY.value, "value": True}]}},
+        request_body={
+            "data": [
+                {"key": COMMAND_KEY.value, "value": True},
+                {"key": CommandKey.BSH_COMMON_OPEN_DOOR.value, "value": True},
+            ]
+        },
     ),
     EndpointCase(
         method="put_command",

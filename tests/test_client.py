@@ -1,8 +1,6 @@
 """Test the client."""
 
-from collections.abc import Awaitable, Callable
 import json
-from typing import Any
 
 from httpx import AsyncClient, ReadTimeout, RequestError, codes
 import pytest
@@ -11,16 +9,10 @@ from pytest_httpx import HTTPXMock, IteratorStream
 from aiohomeconnect.client import AbstractAuth, Client
 from aiohomeconnect.model import (
     ArrayOfEvents,
-    CommandKey,
     Event,
     EventKey,
     EventMessage,
     EventType,
-    PutCommand,
-    PutCommands,
-    PutSetting,
-    PutSettings,
-    SettingKey,
 )
 from aiohomeconnect.model.error import (
     EventStreamInterruptedError,
@@ -713,67 +705,3 @@ async def test_stream_all_events_rate_limit_retry_after(
 
     assert exc_info.value.key == "some_error_key"
     assert exc_info.value.retry_after == expected
-
-
-@pytest.mark.parametrize(
-    ("put_list", "path", "expected_data"),
-    [
-        (
-            lambda client: client.set_settings(
-                TEST_HA_ID,
-                put_settings=PutSettings(
-                    [
-                        PutSetting(SettingKey.BSH_COMMON_CHILD_LOCK, value=True),
-                        PutSetting(
-                            SettingKey.BSH_COMMON_POWER_STATE,
-                            value="BSH.Common.EnumType.PowerState.On",
-                        ),
-                    ]
-                ),
-            ),
-            "settings",
-            [
-                {"key": "BSH.Common.Setting.ChildLock", "value": True},
-                {
-                    "key": "BSH.Common.Setting.PowerState",
-                    "value": "BSH.Common.EnumType.PowerState.On",
-                },
-            ],
-        ),
-        (
-            lambda client: client.put_commands(
-                TEST_HA_ID,
-                put_commands=PutCommands(
-                    [
-                        PutCommand(CommandKey.BSH_COMMON_PAUSE_PROGRAM, value=True),
-                        PutCommand(CommandKey.BSH_COMMON_OPEN_DOOR, value=True),
-                    ]
-                ),
-            ),
-            "commands",
-            [
-                {"key": "BSH.Common.Command.PauseProgram", "value": True},
-                {"key": "BSH.Common.Command.OpenDoor", "value": True},
-            ],
-        ),
-    ],
-    ids=["set_settings", "put_commands"],
-)
-async def test_put_list_body(
-    httpx_client: AsyncClient,
-    httpx_mock: HTTPXMock,
-    put_list: Callable[[Client], Awaitable[None]],
-    path: str,
-    expected_data: list[dict[str, Any]],
-) -> None:
-    """Test that multiple settings or commands are sent as a list in data."""
-    httpx_mock.add_response(
-        method="PUT",
-        url=f"https://example.com/api/homeappliances/{TEST_HA_ID}/{path}",
-        match_json={"data": expected_data},
-        status_code=codes.NO_CONTENT,
-    )
-
-    client = Client(AuthClient(httpx_client, "https://example.com"))
-
-    await put_list(client)
