@@ -13,7 +13,7 @@ authors = [
 ]
 requires-python = ">=3.13"
 classifiers = [
-  "Development Status :: 2 - Pre-Alpha",
+  "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
   "Natural Language :: English",
   "Operating System :: OS Independent",
@@ -54,10 +54,10 @@ dev = [
   "ty==1.4.0",
 ]
 docs = [
-  "furo; python_version>='3.12'",
-  "myst-parser; python_version>='3.12'",
-  "sphinx==9.*; python_version>='3.12'",
-  "sphinx-autobuild; python_version>='3.12'",
+  "furo",
+  "myst-parser",
+  "sphinx==9.*",
+  "sphinx-autobuild",
 ]
 
 [tool.ruff]
@@ -84,7 +84,6 @@ lint.ignore = [
   "TRY003",  # raise-vanilla-args
 ]
 lint.per-file-ignores."docs/conf.py" = [ "D100", "D401" ]
-lint.per-file-ignores."setup.py" = [ "D100" ]
 lint.per-file-ignores."src/aiohomeconnect/cli/*" = [ "T201" ]
 lint.per-file-ignores."tests/**/*" = [
   "FBT001", # boolean-type-hint-positional-argument
