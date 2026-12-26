@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 import math
 from typing import Any
@@ -18,6 +18,7 @@ from httpx import (
     codes,
 )
 from httpx_sse import EventSource, aconnect_sse
+from mashumaro import DataClassDictMixin
 
 from aiohomeconnect.model import EventMessage, EventType
 
@@ -138,6 +139,13 @@ def _raise_for_status(response: Response) -> None:
     raise error
 
 
+def _language_headers(accept_language: Language | None) -> dict[str, str]:
+    """Return the Accept-Language header, or no header if no language is given."""
+    if accept_language is None:
+        return {}
+    return {"Accept-Language": accept_language}
+
+
 class AbstractAuth(ABC):
     """Abstract class to make authenticated requests."""
 
@@ -221,6 +229,45 @@ class Client:
         """Initialize the client."""
         self._auth = auth
 
+    async def _request(
+        self,
+        method: str,
+        url: str,
+        *,
+        accept_language: Language | None = None,
+        data: Any = None,
+        errors: Mapping[int, type[HomeConnectApiError]] | None = None,
+    ) -> Response:
+        """Make a request and raise the matching error for an error response.
+
+        errors maps the status codes that the endpoint handles itself
+        to the error class to raise. Other error codes raise a generic error.
+        """
+        response = await self._auth.request(
+            method,
+            url,
+            headers=_language_headers(accept_language),
+            data=data,
+        )
+        if errors and (error_class := errors.get(response.status_code)):
+            raise error_class.from_dict(_error_dict(response))
+        _raise_generic_error(response)
+        return response
+
+    async def _get[ModelT: DataClassDictMixin](
+        self,
+        url: str,
+        model: type[ModelT],
+        *,
+        accept_language: Language | None = None,
+        errors: Mapping[int, type[HomeConnectApiError]] | None = None,
+    ) -> ModelT:
+        """Get a resource and return it as the given model."""
+        response = await self._request(
+            "GET", url, accept_language=accept_language, errors=errors
+        )
+        return model.from_dict(response.json()["data"])
+
     async def get_home_appliances(self) -> ArrayOfHomeAppliances:
         """Get all home appliances which are paired with the logged-in user account.
 
@@ -231,13 +278,7 @@ class Client:
         The haId is the primary access key for further API access to a specific
         home appliance.
         """
-        response = await self._auth.request(
-            "GET",
-            "/homeappliances",
-            headers=None,
-        )
-        _raise_generic_error(response)
-        return ArrayOfHomeAppliances.from_dict(response.json()["data"])
+        return await self._get("/homeappliances", ArrayOfHomeAppliances)
 
     async def get_specific_appliance(
         self,
@@ -252,13 +293,7 @@ class Client:
         The haId is the primary access key for further API access to a specific
         home appliance.
         """
-        response = await self._auth.request(
-            "GET",
-            f"/homeappliances/{ha_id}",
-            headers=None,
-        )
-        _raise_generic_error(response)
-        return HomeAppliance.from_dict(response.json()["data"])
+        return await self._get(f"/homeappliances/{ha_id}", HomeAppliance)
 
     async def get_all_programs(
         self,
@@ -267,17 +302,12 @@ class Client:
         accept_language: Language | None = Language.EN,
     ) -> ArrayOfPrograms:
         """Get all programs of a given home appliance."""
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/programs",
-            headers={"Accept-Language": accept_language},
+            ArrayOfPrograms,
+            accept_language=accept_language,
+            errors={codes.CONFLICT: Conflict},
         )
-        match response.status_code:
-            case codes.CONFLICT:
-                raise Conflict.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
-        return ArrayOfPrograms.from_dict(response.json()["data"])
 
     async def get_available_programs(
         self,
@@ -286,17 +316,12 @@ class Client:
         accept_language: Language | None = Language.EN,
     ) -> ArrayOfAvailablePrograms:
         """Get all currently available programs on the given home appliance."""
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/programs/available",
-            headers={"Accept-Language": accept_language},
+            ArrayOfAvailablePrograms,
+            accept_language=accept_language,
+            errors={codes.CONFLICT: WrongOperationStateError},
         )
-        match response.status_code:
-            case codes.CONFLICT:
-                raise WrongOperationStateError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
-        return ArrayOfAvailablePrograms.from_dict(response.json()["data"])
 
     async def get_available_program(
         self,
@@ -306,17 +331,12 @@ class Client:
         accept_language: Language | None = Language.EN,
     ) -> ProgramDefinition:
         """Get a specific available program."""
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/programs/available/{program_key}",
-            headers={"Accept-Language": accept_language},
+            ProgramDefinition,
+            accept_language=accept_language,
+            errors={codes.CONFLICT: ProgramNotAvailableError},
         )
-        match response.status_code:
-            case codes.CONFLICT:
-                raise ProgramNotAvailableError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
-        return ProgramDefinition.from_dict(response.json()["data"])
 
     async def get_active_program(
         self,
@@ -325,19 +345,15 @@ class Client:
         accept_language: Language | None = Language.EN,
     ) -> Program:
         """Get the active program."""
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/programs/active",
-            headers={"Accept-Language": accept_language},
+            Program,
+            accept_language=accept_language,
+            errors={
+                codes.NOT_FOUND: NoProgramActiveError,
+                codes.CONFLICT: ConflictError,
+            },
         )
-        match response.status_code:
-            case codes.NOT_FOUND:
-                raise NoProgramActiveError.from_dict(_error_dict(response))
-            case codes.CONFLICT:
-                raise ConflictError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
-        return Program.from_dict(response.json()["data"])
 
     async def start_program(
         self,
@@ -385,17 +401,13 @@ class Client:
         refrigerators and wine coolers.
         """
         program = Program(key=program_key, name=name, options=options)
-        response = await self._auth.request(
+        await self._request(
             "PUT",
             f"/homeappliances/{ha_id}/programs/active",
-            headers={"Accept-Language": accept_language},
+            accept_language=accept_language,
             data=program.to_dict(),
+            errors={codes.CONFLICT: ConflictError},
         )
-        match response.status_code:
-            case codes.CONFLICT:
-                raise ConflictError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
 
     async def stop_program(
         self,
@@ -404,16 +416,12 @@ class Client:
         accept_language: Language | None = Language.EN,
     ) -> None:
         """Stop the active program."""
-        response = await self._auth.request(
+        await self._request(
             "DELETE",
             f"/homeappliances/{ha_id}/programs/active",
-            headers={"Accept-Language": accept_language},
+            accept_language=accept_language,
+            errors={codes.CONFLICT: WrongOperationStateError},
         )
-        match response.status_code:
-            case codes.CONFLICT:
-                raise WrongOperationStateError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
 
     async def get_active_program_options(
         self,
@@ -439,17 +447,12 @@ class Client:
         * [Washer](https://api-docs.home-connect.com/programs-and-options?#washer)
         * [Washer Dryer](https://api-docs.home-connect.com/programs-and-options?#washer-dryer)
         """
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/programs/active/options",
-            headers={"Accept-Language": accept_language},
+            ArrayOfOptions,
+            accept_language=accept_language,
+            errors={codes.NOT_FOUND: NoProgramActiveError},
         )
-        match response.status_code:
-            case codes.NOT_FOUND:
-                raise NoProgramActiveError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
-        return ArrayOfOptions.from_dict(response.json()["data"])
 
     async def set_active_program_options(
         self,
@@ -468,17 +471,13 @@ class Client:
         Please note that changing options of the running program is currently only
         supported by ovens.
         """
-        response = await self._auth.request(
+        await self._request(
             "PUT",
             f"/homeappliances/{ha_id}/programs/active/options",
-            headers={"Accept-Language": accept_language},
+            accept_language=accept_language,
             data=array_of_options.to_dict(),
+            errors={codes.CONFLICT: ActiveProgramNotSetError},
         )
-        match response.status_code:
-            case codes.CONFLICT:
-                raise ActiveProgramNotSetError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
 
     async def get_active_program_option(
         self,
@@ -488,17 +487,12 @@ class Client:
         accept_language: Language | None = Language.EN,
     ) -> Option:
         """Get a specific option of the active program."""
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/programs/active/options/{option_key}",
-            headers={"Accept-Language": accept_language},
+            Option,
+            accept_language=accept_language,
+            errors={codes.NOT_FOUND: NoProgramActiveError},
         )
-        match response.status_code:
-            case codes.NOT_FOUND:
-                raise NoProgramActiveError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
-        return Option.from_dict(response.json()["data"])
 
     async def set_active_program_option(
         self,
@@ -527,17 +521,13 @@ class Client:
             display_value=display_value,
             unit=unit,
         )
-        response = await self._auth.request(
+        await self._request(
             "PUT",
             f"/homeappliances/{ha_id}/programs/active/options/{option_key}",
-            headers={"Accept-Language": accept_language},
+            accept_language=accept_language,
             data=option.to_dict(),
+            errors={codes.CONFLICT: ActiveProgramNotSetError},
         )
-        match response.status_code:
-            case codes.CONFLICT:
-                raise ActiveProgramNotSetError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
 
     async def get_selected_program(
         self,
@@ -551,17 +541,12 @@ class Client:
         shown on the display of the home appliance. This program can then be
         manually adjusted or started on the home appliance itself.
         """
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/programs/selected",
-            headers={"Accept-Language": accept_language},
+            Program,
+            accept_language=accept_language,
+            errors={codes.NOT_FOUND: NoProgramSelectedError},
         )
-        match response.status_code:
-            case codes.NOT_FOUND:
-                raise NoProgramSelectedError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
-        return Program.from_dict(response.json()["data"])
 
     async def set_selected_program(
         self,
@@ -587,17 +572,13 @@ class Client:
         due to the state of the appliance is only reflected in the selected program.
         """
         program = Program(key=program_key, name=name, options=options)
-        response = await self._auth.request(
+        await self._request(
             "PUT",
             f"/homeappliances/{ha_id}/programs/selected",
-            headers={"Accept-Language": accept_language},
+            accept_language=accept_language,
             data=program.to_dict(),
+            errors={codes.CONFLICT: ConflictError},
         )
-        match response.status_code:
-            case codes.CONFLICT:
-                raise ConflictError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
 
     async def get_selected_program_options(
         self,
@@ -606,17 +587,12 @@ class Client:
         accept_language: Language | None = Language.EN,
     ) -> ArrayOfOptions:
         """Get all options of the selected program."""
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/programs/selected/options",
-            headers={"Accept-Language": accept_language},
+            ArrayOfOptions,
+            accept_language=accept_language,
+            errors={codes.NOT_FOUND: NoProgramSelectedError},
         )
-        match response.status_code:
-            case codes.NOT_FOUND:
-                raise NoProgramSelectedError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
-        return ArrayOfOptions.from_dict(response.json()["data"])
 
     async def set_selected_program_options(
         self,
@@ -626,17 +602,13 @@ class Client:
         accept_language: Language | None = Language.EN,
     ) -> None:
         """Set all options of the selected program."""
-        response = await self._auth.request(
+        await self._request(
             "PUT",
             f"/homeappliances/{ha_id}/programs/selected/options",
-            headers={"Accept-Language": accept_language},
+            accept_language=accept_language,
             data=array_of_options.to_dict(),
+            errors={codes.CONFLICT: SelectedProgramNotSetError},
         )
-        match response.status_code:
-            case codes.CONFLICT:
-                raise SelectedProgramNotSetError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
 
     async def get_selected_program_option(
         self,
@@ -646,17 +618,12 @@ class Client:
         accept_language: Language | None = Language.EN,
     ) -> Option:
         """Get a specific option of the selected program."""
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/programs/selected/options/{option_key}",
-            headers={"Accept-Language": accept_language},
+            Option,
+            accept_language=accept_language,
+            errors={codes.NOT_FOUND: NoProgramSelectedError},
         )
-        match response.status_code:
-            case codes.NOT_FOUND:
-                raise NoProgramSelectedError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
-        return Option.from_dict(response.json()["data"])
 
     async def set_selected_program_option(
         self,
@@ -677,17 +644,13 @@ class Client:
             display_value=display_value,
             unit=unit,
         )
-        response = await self._auth.request(
+        await self._request(
             "PUT",
             f"/homeappliances/{ha_id}/programs/selected/options/{option_key}",
-            headers={"Accept-Language": accept_language},
+            accept_language=accept_language,
             data=option.to_dict(),
+            errors={codes.CONFLICT: SelectedProgramNotSetError},
         )
-        match response.status_code:
-            case codes.CONFLICT:
-                raise SelectedProgramNotSetError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
 
     async def get_images(
         self,
@@ -696,13 +659,11 @@ class Client:
         accept_language: Language | None = Language.EN,
     ) -> ArrayOfImages:
         """Get a list of available images."""
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/images",
-            headers={"Accept-Language": accept_language},
+            ArrayOfImages,
+            accept_language=accept_language,
         )
-        _raise_generic_error(response)
-        return ArrayOfImages.from_dict(response.json()["data"])
 
     async def get_image(
         self,
@@ -711,16 +672,11 @@ class Client:
         image_key: str,
     ) -> bytes:
         """Get a specific image."""
-        response = await self._auth.request(
+        response = await self._request(
             "GET",
             f"/homeappliances/{ha_id}/images/{image_key}",
-            headers=None,
+            errors={codes.NOT_FOUND: NotFoundError},
         )
-        match response.status_code:
-            case codes.NOT_FOUND:
-                raise NotFoundError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
         return response.content
 
     async def get_settings(
@@ -736,13 +692,11 @@ class Client:
         Further documentation
         can be found [here](https://api-docs.home-connect.com/settings).
         """
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/settings",
-            headers={"Accept-Language": accept_language},
+            ArrayOfSettings,
+            accept_language=accept_language,
         )
-        _raise_generic_error(response)
-        return ArrayOfSettings.from_dict(response.json()["data"])
 
     async def set_settings(
         self,
@@ -752,17 +706,13 @@ class Client:
         accept_language: Language | None = Language.EN,
     ) -> None:
         """Set multiple settings."""
-        response = await self._auth.request(
+        await self._request(
             "PUT",
             f"/homeappliances/{ha_id}/settings",
-            headers={"Accept-Language": accept_language},
+            accept_language=accept_language,
             data=put_settings.to_dict()["data"],
+            errors={codes.CONFLICT: ConflictError},
         )
-        match response.status_code:
-            case codes.CONFLICT:
-                raise ConflictError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
 
     async def get_setting(
         self,
@@ -772,19 +722,12 @@ class Client:
         accept_language: Language | None = Language.EN,
     ) -> GetSetting:
         """Get a specific setting."""
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/settings/{setting_key}",
-            headers={"Accept-Language": accept_language},
+            GetSetting,
+            accept_language=accept_language,
+            errors={codes.NOT_FOUND: NotFoundError, codes.CONFLICT: ConflictError},
         )
-        match response.status_code:
-            case codes.NOT_FOUND:
-                raise NotFoundError.from_dict(_error_dict(response))
-            case codes.CONFLICT:
-                raise ConflictError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
-        return GetSetting.from_dict(response.json()["data"])
 
     async def set_setting(
         self,
@@ -796,19 +739,13 @@ class Client:
     ) -> None:
         """Set a specific setting."""
         put_setting = PutSetting(key=setting_key, value=value)
-        response = await self._auth.request(
+        await self._request(
             "PUT",
             f"/homeappliances/{ha_id}/settings/{setting_key}",
-            headers={"Accept-Language": accept_language},
+            accept_language=accept_language,
             data=put_setting.to_dict(),
+            errors={codes.NOT_FOUND: NotFoundError, codes.CONFLICT: ConflictError},
         )
-        match response.status_code:
-            case codes.NOT_FOUND:
-                raise NotFoundError.from_dict(_error_dict(response))
-            case codes.CONFLICT:
-                raise ConflictError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
 
     async def get_status(
         self,
@@ -821,17 +758,12 @@ class Client:
         A detailed description of the available status
         can be found [here](https://api-docs.home-connect.com/states).
         """
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/status",
-            headers={"Accept-Language": accept_language},
+            ArrayOfStatus,
+            accept_language=accept_language,
+            errors={codes.CONFLICT: ConflictError},
         )
-        match response.status_code:
-            case codes.CONFLICT:
-                raise ConflictError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
-        return ArrayOfStatus.from_dict(response.json()["data"])
 
     async def get_status_value(
         self,
@@ -845,19 +777,12 @@ class Client:
         A detailed description of the available status
         can be found [here](https://api-docs.home-connect.com/states).
         """
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/status/{status_key}",
-            headers={"Accept-Language": accept_language},
+            Status,
+            accept_language=accept_language,
+            errors={codes.NOT_FOUND: NotFoundError, codes.CONFLICT: ConflictError},
         )
-        match response.status_code:
-            case codes.NOT_FOUND:
-                raise NotFoundError.from_dict(_error_dict(response))
-            case codes.CONFLICT:
-                raise ConflictError.from_dict(_error_dict(response))
-            case _:
-                _raise_generic_error(response)
-        return Status.from_dict(response.json()["data"])
 
     async def get_available_commands(
         self,
@@ -866,13 +791,11 @@ class Client:
         accept_language: Language | None = Language.EN,
     ) -> ArrayOfCommands:
         """Get a list of available and writable commands."""
-        response = await self._auth.request(
-            "GET",
+        return await self._get(
             f"/homeappliances/{ha_id}/commands",
-            headers={"Accept-Language": accept_language},
+            ArrayOfCommands,
+            accept_language=accept_language,
         )
-        _raise_generic_error(response)
-        return ArrayOfCommands.from_dict(response.json()["data"])
 
     async def put_commands(
         self,
@@ -882,13 +805,12 @@ class Client:
         accept_language: Language | None = Language.EN,
     ) -> None:
         """Execute multiple commands."""
-        response = await self._auth.request(
+        await self._request(
             "PUT",
             f"/homeappliances/{ha_id}/commands",
-            headers={"Accept-Language": accept_language},
+            accept_language=accept_language,
             data=put_commands.to_dict()["data"],
         )
-        _raise_generic_error(response)
 
     async def put_command(
         self,
@@ -900,13 +822,12 @@ class Client:
     ) -> None:
         """Execute a specific command."""
         put_command = PutCommand(key=command_key, value=value)
-        response = await self._auth.request(
+        await self._request(
             "PUT",
             f"/homeappliances/{ha_id}/commands/{command_key}",
-            headers={"Accept-Language": accept_language},
+            accept_language=accept_language,
             data=put_command.to_dict(),
         )
-        _raise_generic_error(response)
 
     async def _stream_events(
         self, url: str, accept_language: Language | None
@@ -917,9 +838,7 @@ class Client:
             "GET",
             url,
             timeout=Timeout(60),
-            headers={
-                "Accept-Language": accept_language,
-            },
+            headers=_language_headers(accept_language),
         ) as event_source:
             response = event_source.response
             if response.is_error:

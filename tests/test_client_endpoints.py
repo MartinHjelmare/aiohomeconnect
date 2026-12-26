@@ -608,13 +608,14 @@ async def _call(httpx_client: AsyncClient, case: EndpointCase, **kwargs: Any) ->
 def test_all_endpoint_methods_have_a_case() -> None:
     """Test that each endpoint method of the client has a case.
 
-    The endpoint methods are the coroutine functions of the client.
+    The endpoint methods are the coroutine functions of the client,
+    except the private request helpers.
     The stream methods are async generator functions.
     """
-    endpoint_methods = {
+    coroutine_methods = {
         name for name, _ in inspect.getmembers(Client, inspect.iscoroutinefunction)
     }
-    assert endpoint_methods == set(ENDPOINT_CASE_IDS)
+    assert coroutine_methods - {"_get", "_request"} == set(ENDPOINT_CASE_IDS)
 
 
 @pytest.mark.parametrize("case", ALL_REQUEST_PARAMS)
