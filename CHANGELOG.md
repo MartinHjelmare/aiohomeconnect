@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.43.3 (2026-12-26)
+
+### Bug Fixes
+
+- Send displayvalue key for options in requests
+  ([#229](https://github.com/MartinHjelmare/aiohomeconnect/pull/229),
+  [`fc42f32`](https://github.com/MartinHjelmare/aiohomeconnect/commit/fc42f326c9fe93904df9b75ec99dae1e7086c71f))
+
+
 ## v0.43.2 (2026-12-26)
 
 ### Bug Fixes
