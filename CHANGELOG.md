@@ -2,6 +2,30 @@
 
 <!-- version list -->
 
+## v0.45.1 (2026-12-26)
+
+### Bug Fixes
+
+- Remove the custom repr of HomeConnectApiError
+  ([#249](https://github.com/MartinHjelmare/aiohomeconnect/pull/249),
+  [`b884e16`](https://github.com/MartinHjelmare/aiohomeconnect/commit/b884e1671ded9de45dbd0fe8444ed8b3174ab91c))
+
+### Documentation
+
+- Correct the docstring of HomeConnectRequestError
+  ([#246](https://github.com/MartinHjelmare/aiohomeconnect/pull/246),
+  [`fd7b157`](https://github.com/MartinHjelmare/aiohomeconnect/commit/fd7b157f842aafd4017e54e761112d1515da2ca7))
+
+- Write the usage documentation ([#245](https://github.com/MartinHjelmare/aiohomeconnect/pull/245),
+  [`e56f336`](https://github.com/MartinHjelmare/aiohomeconnect/commit/e56f336eb780dacd78c4547441fa727d34ef6bda))
+
+### Performance Improvements
+
+- Look up the event type once for each event
+  ([#247](https://github.com/MartinHjelmare/aiohomeconnect/pull/247),
+  [`4e9c0ee`](https://github.com/MartinHjelmare/aiohomeconnect/commit/4e9c0ee0d99724bfaa65092d91e7886b3ab40d66))
+
+
 ## v0.45.0 (2026-12-26)
 
 ### Features
