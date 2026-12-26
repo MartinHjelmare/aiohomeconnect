@@ -57,6 +57,7 @@ from .model.error import (
     ForbiddenError,
     HomeConnectApiError,
     HomeConnectRequestError,
+    HomeConnectResponseError,
     InternalServerError,
     NoProgramActiveError,
     NoProgramSelectedError,
@@ -262,11 +263,20 @@ class Client:
         accept_language: Language | None = None,
         errors: Mapping[int, type[HomeConnectApiError]] | None = None,
     ) -> ModelT:
-        """Get a resource and return it as the given model."""
+        """Get a resource and return it as the given model.
+
+        Raise HomeConnectResponseError if the body can't be parsed as the model.
+        """
         response = await self._request(
             "GET", url, accept_language=accept_language, errors=errors
         )
-        return model.from_dict(response.json()["data"])
+        try:
+            return model.from_dict(response.json()["data"])
+        except (ValueError, LookupError, TypeError) as err:
+            raise HomeConnectResponseError(
+                f"Invalid response body (Status code: {response.status_code}): "
+                f"{type(err).__name__}: {str(err)[:ERROR_TEXT_MAX_LENGTH]}"
+            ) from err
 
     async def get_home_appliances(self) -> ArrayOfHomeAppliances:
         """Get all home appliances which are paired with the logged-in user account.

@@ -113,5 +113,9 @@ class HomeConnectRequestError(HomeConnectError):
     """Represent the error cause when the event stream ends abruptly."""
 
 
+class HomeConnectResponseError(HomeConnectError):
+    """Represent the error cause when a success response has an invalid body."""
+
+
 class EventStreamInterruptedError(HomeConnectError):
     """Represent the error cause when the event stream ends abruptly."""
