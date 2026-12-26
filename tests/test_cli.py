@@ -242,3 +242,32 @@ def test_authorize_oauth_client_closed_after_error(
 
     assert result.exception is error
     assert [client.is_closed for client in http_clients] == [True]
+
+
+@pytest.mark.usefixtures("token_file")
+@pytest.mark.parametrize("args", STREAM_COMMANDS)
+def test_events_printed(httpx_mock: HTTPXMock, args: list[str]) -> None:
+    """The connection and the events of the stream are printed."""
+    event_data = {
+        "haId": TEST_HA_ID,
+        "items": [
+            {
+                "key": "BSH.Common.Option.ProgramProgress",
+                "level": "hint",
+                "handling": "none",
+                "timestamp": 1733578531,
+                "value": 42,
+            }
+        ],
+    }
+    httpx_mock.add_response(
+        text=f"event: NOTIFY\ndata: {json.dumps(event_data)}\nid: {TEST_HA_ID}\n\n",
+        headers={"Content-Type": "text/event-stream"},
+    )
+    httpx_mock.add_response(status_code=codes.FORBIDDEN)
+
+    result = runner.invoke(cli, args)
+
+    assert result.exception is None
+    assert "Connection established" in result.stdout
+    assert "EventMessage(" in result.stdout
