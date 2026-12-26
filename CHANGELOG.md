@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.45.4 (2026-12-26)
+
+### Bug Fixes
+
+- Close the HTTP clients of the CLI
+  ([#256](https://github.com/MartinHjelmare/aiohomeconnect/pull/256),
+  [`3b88a27`](https://github.com/MartinHjelmare/aiohomeconnect/commit/3b88a2754cdd1d477643f317980f240c408d22cc))
+
+
 ## v0.45.3 (2026-12-26)
 
 ### Bug Fixes
