@@ -7,6 +7,7 @@ from aiohomeconnect.model.error import (
     ConflictError,
     HomeConnectApiError,
     TooManyRequestsError,
+    UnauthorizedError,
 )
 
 API_ERROR_CLASSES = [HomeConnectApiError, *HomeConnectApiError.__subclasses__()]
@@ -53,3 +54,14 @@ def test_api_error_equality_is_identity(
 def test_conflict_is_alias_of_conflict_error() -> None:
     """Test that the deprecated name is the same class as ConflictError."""
     assert Conflict is ConflictError
+
+
+@pytest.mark.parametrize("error_class", [HomeConnectApiError, UnauthorizedError])
+def test_api_error_repr(error_class: type[HomeConnectApiError]) -> None:
+    """Test that the base class and a subclass have the same repr form."""
+    error = error_class("some_error_key", "some_description", status_code=401)
+
+    assert repr(error) == (
+        f"{error_class.__name__}(key='some_error_key', "
+        "description='some_description', status_code=401)"
+    )

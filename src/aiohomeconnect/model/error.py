@@ -30,10 +30,6 @@ class HomeConnectApiError(HomeConnectError, DataClassJSONMixin):
         """Return the string representation of the error."""
         return f"{self.description} ({self.key})"
 
-    def __repr__(self) -> str:
-        """Return the representation of the error."""
-        return f"{self.description} ({self.key})"
-
 
 @dataclass(eq=False)
 class UnauthorizedError(HomeConnectApiError):
