@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v0.45.2 (2026-12-26)
+
+### Bug Fixes
+
+- Close the event stream connection when the generator closes
+  ([#253](https://github.com/MartinHjelmare/aiohomeconnect/pull/253),
+  [`2d1242f`](https://github.com/MartinHjelmare/aiohomeconnect/commit/2d1242f5715a249a29b9af582200766c1004af7e))
+
+- Declare rich as a dependency of the cli extra
+  ([#252](https://github.com/MartinHjelmare/aiohomeconnect/pull/252),
+  [`69fea0a`](https://github.com/MartinHjelmare/aiohomeconnect/commit/69fea0a29846304b2c9d645ccce2592cf4fd5446))
+
+
 ## v0.45.1 (2026-12-26)
 
 ### Bug Fixes
