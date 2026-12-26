@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.44.1 (2026-12-26)
+
+### Bug Fixes
+
+- Raise ConflictError for a conflict in get_all_programs
+  ([#242](https://github.com/MartinHjelmare/aiohomeconnect/pull/242),
+  [`0a8885a`](https://github.com/MartinHjelmare/aiohomeconnect/commit/0a8885aaae122b0fae90a2d6f391ec0441245adc))
+
+
 ## v0.44.0 (2026-12-26)
 
 ### Bug Fixes
