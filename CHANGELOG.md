@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.45.3 (2026-12-26)
+
+### Bug Fixes
+
+- Print all library errors in the CLI without a traceback
+  ([#255](https://github.com/MartinHjelmare/aiohomeconnect/pull/255),
+  [`39d638e`](https://github.com/MartinHjelmare/aiohomeconnect/commit/39d638e4a712a77b5d5564317983c67e799c0dab))
+
+
 ## v0.45.2 (2026-12-26)
 
 ### Bug Fixes
