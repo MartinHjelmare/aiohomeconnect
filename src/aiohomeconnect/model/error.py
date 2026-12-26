@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from mashumaro.mixins.json import DataClassJSONMixin
 
@@ -13,10 +13,15 @@ class HomeConnectError(Exception):
 
 @dataclass
 class HomeConnectApiError(HomeConnectError, DataClassJSONMixin):
-    """Base class for Home Connect API exceptions."""
+    """Base class for Home Connect API exceptions.
+
+    status_code is the HTTP status code of the error response,
+    or None if the error was not created from a response.
+    """
 
     key: str
     description: str | None = None
+    status_code: int | None = field(default=None, kw_only=True)
 
     def __str__(self) -> str:
         """Return the string representation of the error."""
