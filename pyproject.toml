@@ -84,7 +84,6 @@ lint.ignore = [
   "TRY003",  # raise-vanilla-args
 ]
 lint.per-file-ignores."docs/conf.py" = [ "D100", "D401" ]
-lint.per-file-ignores."scripts/*" = [ "ARG002", "ERA001", "PLR0911", "T201" ]
 lint.per-file-ignores."src/aiohomeconnect/cli/*" = [ "T201" ]
 lint.per-file-ignores."tests/**/*" = [
   "FBT001", # boolean-type-hint-positional-argument
@@ -99,7 +98,7 @@ keep_full_version = true
 max_supported_python = "3.14"
 
 [tool.ty]
-src.exclude = [ "docs/", "scripts/" ]
+src.exclude = [ "docs/" ]
 terminal.error-on-warning = true
 
 [tool.pytest]
