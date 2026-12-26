@@ -16,7 +16,7 @@ wheels = [
 
 [[package]]
 name = "aiohomeconnect"
-version = "0.45.4"
+version = "0.45.5"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },

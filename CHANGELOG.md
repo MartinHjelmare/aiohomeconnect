@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.45.5 (2026-12-26)
+
+### Bug Fixes
+
+- Do not print the tokens in the CLI command authorize
+  ([#257](https://github.com/MartinHjelmare/aiohomeconnect/pull/257),
+  [`a01333a`](https://github.com/MartinHjelmare/aiohomeconnect/commit/a01333ad279e877986981facb678b624dbc4c0b5))
+
+
 ## v0.45.4 (2026-12-26)
 
 ### Bug Fixes
