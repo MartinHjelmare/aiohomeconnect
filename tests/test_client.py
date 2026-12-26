@@ -1,5 +1,6 @@
 """Test the client."""
 
+from contextlib import aclosing
 import json
 import logging
 from typing import Any
@@ -200,6 +201,16 @@ INVALID_EVENT_DATA_CASES = [
         id="wrong_field_type",
     ),
 ]
+
+
+class ClosableIteratorStream(IteratorStream):
+    """Represent a response stream that records when it is closed."""
+
+    closed = False
+
+    async def aclose(self) -> None:
+        """Close the stream."""
+        self.closed = True
 
 
 class AuthClient(AbstractAuth):
@@ -791,6 +802,52 @@ async def test_stream_events_ignore_event_type(
             ArrayOfEvents([]),
         ),
     ]
+
+
+async def test_stream_all_events_close(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+) -> None:
+    """Test closing the stream of all events closes the connection."""
+    stream = ClosableIteratorStream(
+        [f"id: {TEST_HA_ID}\ndata:\nevent: {TEST_EVENT_TYPE}\n\n".encode()]
+    )
+    httpx_mock.add_response(
+        url="https://example.com/api/homeappliances/events",
+        stream=stream,
+        headers={"Content-Type": "text/event-stream"},
+    )
+
+    client = Client(AuthClient(httpx_client, "https://example.com"))
+
+    async with aclosing(client.stream_all_events()) as events:
+        assert await anext(events) is None
+        assert not stream.closed
+
+    assert stream.closed
+
+
+async def test_stream_events_close(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+) -> None:
+    """Test closing the stream of events from an appliance closes the connection."""
+    stream = ClosableIteratorStream(
+        [f"id: {TEST_HA_ID}\ndata:\nevent: {TEST_EVENT_TYPE}\n\n".encode()]
+    )
+    httpx_mock.add_response(
+        url=f"https://example.com/api/homeappliances/{TEST_HA_ID}/events",
+        stream=stream,
+        headers={"Content-Type": "text/event-stream"},
+    )
+
+    client = Client(AuthClient(httpx_client, "https://example.com"))
+
+    async with aclosing(client.stream_events(TEST_HA_ID)) as events:
+        assert await anext(events) is None
+        assert not stream.closed
+
+    assert stream.closed
 
 
 @pytest.mark.parametrize(
