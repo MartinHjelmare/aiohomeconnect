@@ -116,10 +116,6 @@ pythonpath = [ "src" ]
 
 [tool.coverage]
 run.branch = true
-paths.source = [
-  "src",
-  ".tox/**/site-packages",
-]
 report.exclude_lines = [
   "@overload",
   "def __repr__",
