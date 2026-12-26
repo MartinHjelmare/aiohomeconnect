@@ -32,9 +32,9 @@ class GetSetting(DataClassJSONMixin):
 class SettingConstraints(DataClassJSONMixin):
     """Represent SettingConstraints."""
 
-    min: int | None = None
-    max: int | None = None
-    step_size: int | None = field(
+    min: int | float | None = None
+    max: int | float | None = None
+    step_size: int | float | None = field(
         default=None, metadata=field_options(alias="stepsize")
     )
     allowed_values: list[str | None] | None = field(

@@ -14,6 +14,9 @@ from aiohomeconnect.model import (
     StatusKey,
 )
 from aiohomeconnect.model.appliance import HomeAppliance
+from aiohomeconnect.model.program import ProgramDefinitionConstraints
+from aiohomeconnect.model.setting import SettingConstraints
+from aiohomeconnect.model.status import StatusConstraints
 
 
 def test_unknown_enum_values() -> None:
@@ -163,3 +166,36 @@ def test_option_to_dict_uses_api_keys() -> None:
     assert Option.from_dict(option.to_dict()) == option
     assert ArrayOfOptions([option]).to_dict() == {"options": [option_data]}
     assert Program(options=[option]).to_dict() == {"options": [option_data]}
+
+
+@pytest.mark.parametrize(
+    "constraints_class",
+    [ProgramDefinitionConstraints, SettingConstraints, StatusConstraints],
+)
+@pytest.mark.parametrize(
+    ("minimum", "maximum", "step_size", "value_type"),
+    [
+        pytest.param(0.5, 7.5, 0.5, float, id="decimals"),
+        pytest.param(60, 86340, 60, int, id="integers"),
+    ],
+)
+def test_constraints_keep_number_type(
+    constraints_class: type[
+        ProgramDefinitionConstraints | SettingConstraints | StatusConstraints
+    ],
+    minimum: float,
+    maximum: float,
+    step_size: float,
+    value_type: type[int | float],
+) -> None:
+    """Test that decimals are not cut and that integers stay integers."""
+    constraints = constraints_class.from_dict(
+        {"min": minimum, "max": maximum, "stepsize": step_size}
+    )
+
+    assert constraints == constraints_class(
+        min=minimum, max=maximum, step_size=step_size
+    )
+    assert type(constraints.min) is value_type
+    assert type(constraints.max) is value_type
+    assert type(constraints.step_size) is value_type
