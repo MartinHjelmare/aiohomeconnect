@@ -5,6 +5,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
+import logging
 import math
 from typing import Any
 
@@ -72,6 +73,10 @@ from .model.error import (
 )
 
 ERROR_TEXT_MAX_LENGTH = 200
+REQUEST_TIMEOUT = Timeout(5, read=30)
+# We use 60 seconds timeout because at least every 55 seconds a KEEP-ALIVE event
+# will be sent. See https://api-docs.home-connect.com/events/#availability-matrix
+STREAM_TIMEOUT = Timeout(60)
 
 
 def _error_dict(response: Response) -> dict[str, Any]:
@@ -139,6 +144,17 @@ def _raise_for_status(response: Response) -> None:
     raise error
 
 
+def _body_for_log(response: Response) -> str:
+    """Return the response body for the debug log.
+
+    Image data is replaced by its size and content type.
+    """
+    content_type = response.headers.get("Content-Type", "")
+    if content_type.startswith("image/"):
+        return f"<{len(response.content)} bytes of {content_type}>"
+    return response.text
+
+
 def _language_headers(accept_language: Language | None) -> dict[str, str]:
     """Return the Accept-Language header, or no header if no language is given."""
     if accept_language is None:
@@ -187,12 +203,13 @@ class AbstractAuth(ABC):
                 **kwargs,
                 headers=headers,
                 json={"data": data} if data is not None else None,
-                timeout=Timeout(5, read=30),
+                timeout=REQUEST_TIMEOUT,
             )
         except RequestError as e:
             raise HomeConnectRequestError(f"{type(e).__name__}: {e}") from e
 
-        LOGGER.debug("Response: \n%s", response.text)
+        if LOGGER.isEnabledFor(logging.DEBUG):
+            LOGGER.debug("Response: \n%s", _body_for_log(response))
 
         _raise_for_status(response)
         return response
@@ -832,12 +849,10 @@ class Client:
     async def _stream_events(
         self, url: str, accept_language: Language | None
     ) -> AsyncGenerator[EventMessage | None]:
-        # We use 60 seconds timeout because at least every 55 seconds a KEEP-ALIVE event
-        # will be sent. See https://api-docs.home-connect.com/events/#availability-matrix
         async with self._auth.connect_sse(
             "GET",
             url,
-            timeout=Timeout(60),
+            timeout=STREAM_TIMEOUT,
             headers=_language_headers(accept_language),
         ) as event_source:
             response = event_source.response

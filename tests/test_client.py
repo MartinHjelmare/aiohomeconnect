@@ -1,9 +1,11 @@
 """Test the client."""
 
 import json
+import logging
 from typing import Any
+from unittest.mock import PropertyMock, patch
 
-from httpx import AsyncClient, ReadTimeout, RequestError, codes
+from httpx import AsyncClient, ReadTimeout, RequestError, Response, codes
 import pytest
 from pytest_httpx import HTTPXMock, IteratorStream
 
@@ -201,6 +203,49 @@ async def test_abstract_auth_request(
     assert request
     assert request.headers["authorization"] == f"Bearer {TEST_ACCESS_TOKEN}"
     assert request.url.query.decode(encoding="utf-8") == "key1=value1&key2=value2"
+
+
+@pytest.mark.parametrize(
+    ("content", "content_type", "logged_body"),
+    [
+        (b'{"data": {}}', "application/vnd.bsh.sdk.v1+json", '{"data": {}}'),
+        (b"\xff\xd8\xff\xe0", "image/jpeg", "<4 bytes of image/jpeg>"),
+    ],
+)
+async def test_abstract_auth_request_debug_log(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    content: bytes,
+    content_type: str,
+    logged_body: str,
+) -> None:
+    """Test the debug log of the response body."""
+    caplog.set_level(logging.DEBUG, logger="aiohomeconnect")
+    httpx_mock.add_response(content=content, headers={"Content-Type": content_type})
+
+    client = AuthClient(httpx_client, "https://example.com")
+    await client.request("GET", "/test")
+
+    assert f"Response: \n{logged_body}" in caplog.messages
+
+
+async def test_abstract_auth_request_no_debug_log(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test that the response body is not decoded when debug logging is off."""
+    caplog.set_level(logging.INFO, logger="aiohomeconnect")
+    httpx_mock.add_response(json={"data": {}})
+
+    client = AuthClient(httpx_client, "https://example.com")
+    with patch.object(Response, "text", new_callable=PropertyMock) as mock_text:
+        await client.request("GET", "/test")
+
+    mock_text.assert_not_called()
+    assert not caplog.messages
 
 
 async def test_abstract_auth_sse(
