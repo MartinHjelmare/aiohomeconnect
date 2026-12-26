@@ -75,7 +75,10 @@ async def _authorize(client_id: str, client_secret: str, server: Server) -> None
         return await token_manager.fetch_access_token(code)
 
     console.print(f"Visit the following URL to authorize this client:\n{uri}")
-    await uvicorn_server.serve()
+    try:
+        await uvicorn_server.serve()
+    finally:
+        await token_manager.close()
 
 
 @cli.command()
@@ -95,8 +98,8 @@ async def _get_appliances(
 ) -> None:
     """Get the appliances."""
     try:
-        client = CLIClient(client_id, client_secret, server=server)
-        console.log(await client.get_home_appliances())
+        async with CLIClient(client_id, client_secret, server=server) as client:
+            console.log(await client.get_home_appliances())
     except HomeConnectError as e:
         error_console.log(f"{type(e).__name__}: {e}")
 
@@ -120,12 +123,12 @@ async def _get_operation_state(
 ) -> None:
     """Get the operation state of the device."""
     try:
-        client = CLIClient(client_id, client_secret, server=server)
-        console.log(
-            await client.get_status_value(
-                ha_id, status_key=StatusKey.BSH_COMMON_OPERATION_STATE
+        async with CLIClient(client_id, client_secret, server=server) as client:
+            console.log(
+                await client.get_status_value(
+                    ha_id, status_key=StatusKey.BSH_COMMON_OPERATION_STATE
+                )
             )
-        )
     except HomeConnectError as e:
         error_console.log(f"{type(e).__name__}: {e}")
 
@@ -176,10 +179,10 @@ async def _set_selected_program_option(
 ) -> None:
     """Set an option of a program on an appliance."""
     try:
-        client = CLIClient(client_id, client_secret, server=server)
-        await client.set_selected_program_option(
-            ha_id, option_key=option_key, value=value
-        )
+        async with CLIClient(client_id, client_secret, server=server) as client:
+            await client.set_selected_program_option(
+                ha_id, option_key=option_key, value=value
+            )
     except HomeConnectError as e:
         error_console.log(f"{type(e).__name__}: {e}")
 
@@ -200,19 +203,19 @@ async def _subscribe_all_appliances_events(
     server: Server = Server.GLOBAL,
 ) -> None:
     """Subscribe and print events from all the appliances."""
-    client = CLIClient(client_id, client_secret, server=server)
-    while True:
-        try:
-            async for event in client.stream_all_events():
-                if event is None:
-                    console.log("Connection established successfully")
-                    continue
-                console.log(event)
-        except EventStreamInterruptedError as e:
-            warning_console.log(f"{type(e).__name__}: {e} continuing...")
-        except HomeConnectError as e:
-            error_console.log(f"{type(e).__name__}: {e}")
-            break
+    async with CLIClient(client_id, client_secret, server=server) as client:
+        while True:
+            try:
+                async for event in client.stream_all_events():
+                    if event is None:
+                        console.log("Connection established successfully")
+                        continue
+                    console.log(event)
+            except EventStreamInterruptedError as e:
+                warning_console.log(f"{type(e).__name__}: {e} continuing...")
+            except HomeConnectError as e:
+                error_console.log(f"{type(e).__name__}: {e}")
+                break
 
 
 @cli.command()
@@ -233,19 +236,19 @@ async def _subscribe_appliance_events(
     server: Server = Server.GLOBAL,
 ) -> None:
     """Subscribe and print events from one appliance."""
-    client = CLIClient(client_id, client_secret, server=server)
-    while True:
-        try:
-            async for event in client.stream_events(ha_id):
-                if event is None:
-                    console.log(f"Connection established for appliance {ha_id}")
-                    continue
-                console.log(event)
-        except EventStreamInterruptedError as e:
-            warning_console.log(f"{type(e).__name__}: {e} continuing...")
-        except HomeConnectError as e:
-            error_console.log(f"{type(e).__name__}: {e}")
-            break
+    async with CLIClient(client_id, client_secret, server=server) as client:
+        while True:
+            try:
+                async for event in client.stream_events(ha_id):
+                    if event is None:
+                        console.log(f"Connection established for appliance {ha_id}")
+                        continue
+                    console.log(event)
+            except EventStreamInterruptedError as e:
+                warning_console.log(f"{type(e).__name__}: {e} continuing...")
+            except HomeConnectError as e:
+                error_console.log(f"{type(e).__name__}: {e}")
+                break
 
 
 if __name__ == "__main__":
