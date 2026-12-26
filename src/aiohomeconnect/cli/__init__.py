@@ -16,7 +16,7 @@ from .client import TOKEN_FILE, CLIClient, Server, TokenManager
 
 app = FastAPI()
 cli = typer.Typer()
-console = Console()
+console = Console(markup=False, emoji=False)
 error_console = Console(stderr=True, style="bold red", markup=False, emoji=False)
 warning_console = Console(style="bold yellow", markup=False, emoji=False)
 logging.basicConfig(

@@ -341,6 +341,31 @@ def test_error_with_markup(httpx_mock: HTTPXMock, args: list[str]) -> None:
 
 
 @pytest.mark.usefixtures("token_file")
+def test_user_input_with_markup(httpx_mock: HTTPXMock) -> None:
+    """A value that looks like console markup is printed and sent as it is."""
+    httpx_mock.add_response(status_code=codes.NO_CONTENT)
+
+    result = runner.invoke(
+        cli,
+        [
+            "set-selected-program-option",
+            *CREDENTIALS,
+            TEST_HA_ID,
+            "BSH.Common.Option.Duration",
+            "--string-value",
+            "[/tag]:x:",
+        ],
+    )
+
+    assert result.exception is None
+    assert result.exit_code == 0
+    assert "[/tag]:x:" in result.stdout
+    request = httpx_mock.get_request()
+    assert request is not None
+    assert json.loads(request.content)["data"]["value"] == "[/tag]:x:"
+
+
+@pytest.mark.usefixtures("token_file")
 @pytest.mark.parametrize("args", STREAM_COMMANDS)
 def test_warning_with_markup(httpx_mock: HTTPXMock, args: list[str]) -> None:
     """A warning text that looks like console markup is printed as it is."""
