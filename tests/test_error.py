@@ -4,6 +4,8 @@ import pytest
 
 from aiohomeconnect.model.error import HomeConnectApiError, TooManyRequestsError
 
+API_ERROR_CLASSES = [HomeConnectApiError, *HomeConnectApiError.__subclasses__()]
+
 
 @pytest.mark.parametrize("error_class", [HomeConnectApiError, TooManyRequestsError])
 def test_status_code_default(error_class: type[HomeConnectApiError]) -> None:
@@ -21,3 +23,23 @@ def test_status_code_keeps_positional_arguments() -> None:
     assert error.description == "some_description"
     assert error.retry_after == 1.5
     assert error.status_code is None
+
+
+@pytest.mark.parametrize("error_class", API_ERROR_CLASSES)
+def test_api_error_is_hashable(error_class: type[HomeConnectApiError]) -> None:
+    """Test that an API error can be put in a set."""
+    error = error_class("some_error_key", "some_description")
+
+    assert len({error, error}) == 1
+
+
+@pytest.mark.parametrize("error_class", API_ERROR_CLASSES)
+def test_api_error_equality_is_identity(
+    error_class: type[HomeConnectApiError],
+) -> None:
+    """Test that an API error is equal only to itself."""
+    error = error_class("some_error_key", "some_description")
+    other_error = error_class("some_error_key", "some_description")
+
+    assert error == error  # noqa: PLR0124
+    assert error != other_error

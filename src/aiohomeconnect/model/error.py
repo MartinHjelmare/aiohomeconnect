@@ -11,12 +11,15 @@ class HomeConnectError(Exception):
     """Base class for Home Connect exceptions."""
 
 
-@dataclass
+@dataclass(eq=False)
 class HomeConnectApiError(HomeConnectError, DataClassJSONMixin):
     """Base class for Home Connect API exceptions.
 
     status_code is the HTTP status code of the error response,
     or None if the error was not created from a response.
+
+    The errors are hashable and compare by identity, like other exceptions.
+    A subclass that is a dataclass must also set eq=False to keep this.
     """
 
     key: str
@@ -32,84 +35,84 @@ class HomeConnectApiError(HomeConnectError, DataClassJSONMixin):
         return f"{self.description} ({self.key})"
 
 
-@dataclass
+@dataclass(eq=False)
 class UnauthorizedError(HomeConnectApiError):
     """Represent UnauthorizedError."""
 
 
-@dataclass
+@dataclass(eq=False)
 class ForbiddenError(HomeConnectApiError):
     """Represent ForbiddenError."""
 
 
-@dataclass
+@dataclass(eq=False)
 class NotFoundError(HomeConnectApiError):
     """Represent NotFoundError."""
 
 
-@dataclass
+@dataclass(eq=False)
 class NoProgramSelectedError(HomeConnectApiError):
     """Represent NoProgramSelectedError."""
 
 
-@dataclass
+@dataclass(eq=False)
 class NoProgramActiveError(HomeConnectApiError):
     """Represent NoProgramActiveError."""
 
 
-@dataclass
+@dataclass(eq=False)
 class NotAcceptableError(HomeConnectApiError):
     """Represent NotAcceptableError."""
 
 
-@dataclass
+@dataclass(eq=False)
 class RequestTimeoutError(HomeConnectApiError):
     """Represent RequestTimeoutError."""
 
 
-@dataclass
+@dataclass(eq=False)
 class ConflictError(HomeConnectApiError):
     """Represent ConflictError."""
 
 
-@dataclass
+@dataclass(eq=False)
 class SelectedProgramNotSetError(HomeConnectApiError):
     """Represent SelectedProgramNotSetError."""
 
 
-@dataclass
+@dataclass(eq=False)
 class ActiveProgramNotSetError(HomeConnectApiError):
     """Represent ActiveProgramNotSetError."""
 
 
-@dataclass
+@dataclass(eq=False)
 class WrongOperationStateError(HomeConnectApiError):
     """Represent WrongOperationStateError."""
 
 
-@dataclass
+@dataclass(eq=False)
 class ProgramNotAvailableError(HomeConnectApiError):
     """Represent ProgramNotAvailableError."""
 
 
-@dataclass
+@dataclass(eq=False)
 class UnsupportedMediaTypeError(HomeConnectApiError):
     """Represent UnsupportedMediaTypeError."""
 
 
-@dataclass
+@dataclass(eq=False)
 class TooManyRequestsError(HomeConnectApiError):
     """Represent TooManyRequestsError."""
 
     retry_after: float | None = None
 
 
-@dataclass
+@dataclass(eq=False)
 class InternalServerError(HomeConnectApiError):
     """Represent InternalServerError."""
 
 
-@dataclass
+@dataclass(eq=False)
 class Conflict(HomeConnectApiError):  # noqa: N818
     """Represent Conflict."""
 
