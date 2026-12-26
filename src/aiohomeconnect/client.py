@@ -5,6 +5,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+import math
 from typing import Any
 
 from httpx import (
@@ -97,6 +98,46 @@ def _raise_generic_error(response: Response) -> None:
         raise HomeConnectApiError.from_dict(_error_dict(response))
 
 
+_STATUS_ERRORS: dict[int, type[HomeConnectApiError]] = {
+    codes.UNAUTHORIZED: UnauthorizedError,
+    codes.FORBIDDEN: ForbiddenError,
+    codes.NOT_ACCEPTABLE: NotAcceptableError,
+    codes.REQUEST_TIMEOUT: RequestTimeoutError,
+    codes.UNSUPPORTED_MEDIA_TYPE: UnsupportedMediaTypeError,
+    codes.TOO_MANY_REQUESTS: TooManyRequestsError,
+    codes.INTERNAL_SERVER_ERROR: InternalServerError,
+}
+
+
+def _parse_retry_after(value: str | None) -> float | None:
+    """Return the Retry-After header value in seconds.
+
+    Return None if the value is missing or is not a valid number of seconds.
+    """
+    if value is None:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        return None
+    if not math.isfinite(seconds) or seconds < 0:
+        return None
+    return seconds
+
+
+def _raise_for_status(response: Response) -> None:
+    """Raise the matching error for the status codes that all endpoints share.
+
+    Other status codes are left to the caller.
+    """
+    if (error_class := _STATUS_ERRORS.get(response.status_code)) is None:
+        return
+    error = error_class.from_dict(_error_dict(response))
+    if isinstance(error, TooManyRequestsError):
+        error.retry_after = _parse_retry_after(response.headers.get("Retry-After"))
+    raise error
+
+
 class AbstractAuth(ABC):
     """Abstract class to make authenticated requests."""
 
@@ -145,26 +186,8 @@ class AbstractAuth(ABC):
 
         LOGGER.debug("Response: \n%s", response.text)
 
-        match response.status_code:
-            case codes.UNAUTHORIZED:
-                raise UnauthorizedError.from_dict(_error_dict(response))
-            case codes.FORBIDDEN:
-                raise ForbiddenError.from_dict(_error_dict(response))
-            case codes.NOT_ACCEPTABLE:
-                raise NotAcceptableError.from_dict(_error_dict(response))
-            case codes.REQUEST_TIMEOUT:
-                raise RequestTimeoutError.from_dict(_error_dict(response))
-            case codes.UNSUPPORTED_MEDIA_TYPE:
-                raise UnsupportedMediaTypeError.from_dict(_error_dict(response))
-            case codes.TOO_MANY_REQUESTS:
-                err = TooManyRequestsError.from_dict(_error_dict(response))
-                retry_after = response.headers.get("Retry-After")
-                err.retry_after = float(retry_after) if retry_after else None
-                raise err
-            case codes.INTERNAL_SERVER_ERROR:
-                raise InternalServerError.from_dict(_error_dict(response))
-            case _:
-                return response
+        _raise_for_status(response)
+        return response
 
     @asynccontextmanager
     async def connect_sse(
@@ -733,7 +756,7 @@ class Client:
             "PUT",
             f"/homeappliances/{ha_id}/settings",
             headers={"Accept-Language": accept_language},
-            data=put_settings.to_dict(),
+            data=put_settings.to_dict()["data"],
         )
         match response.status_code:
             case codes.CONFLICT:
@@ -863,7 +886,7 @@ class Client:
             "PUT",
             f"/homeappliances/{ha_id}/commands",
             headers={"Accept-Language": accept_language},
-            data=put_commands.to_dict(),
+            data=put_commands.to_dict()["data"],
         )
         _raise_generic_error(response)
 
@@ -901,19 +924,8 @@ class Client:
             response = event_source.response
             if response.is_error:
                 await response.aread()
-                match event_source.response.status_code:
-                    case codes.UNAUTHORIZED:
-                        raise UnauthorizedError.from_dict(_error_dict(response))
-                    case codes.FORBIDDEN:
-                        raise ForbiddenError.from_dict(_error_dict(response))
-                    case codes.NOT_ACCEPTABLE:
-                        raise NotAcceptableError.from_dict(_error_dict(response))
-                    case codes.TOO_MANY_REQUESTS:
-                        raise TooManyRequestsError.from_dict(_error_dict(response))
-                    case codes.INTERNAL_SERVER_ERROR:
-                        raise InternalServerError.from_dict(_error_dict(response))
-                    case _:
-                        _raise_generic_error(response)
+                _raise_for_status(response)
+                _raise_generic_error(response)
             LOGGER.debug('Connection established successfully for "%s"', url)
             # Send a None value to the generator to indicate
             # that the connection has been established successfully.
