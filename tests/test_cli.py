@@ -85,6 +85,9 @@ def callback(monkeypatch: pytest.MonkeyPatch) -> Callback:
     """Return a function that runs authorize and sends one callback request."""
     app = FastAPI()
     monkeypatch.setattr("aiohomeconnect.cli.app", app)
+    monkeypatch.setattr(
+        "authlib.oauth2.client.generate_token", lambda *_args: TEST_STATE
+    )
 
     def run_authorize(params: dict[str, str]) -> tuple[Result, Response]:
         responses: list[Response] = []
@@ -310,6 +313,32 @@ def test_authorize_tokens_not_printed(
     token = json.loads(token_path.read_text(encoding="utf-8"))
     assert token["access_token"] == "test-access-token"
     assert token["refresh_token"] == "test-refresh-token"
+
+
+@pytest.mark.parametrize("params", [{"code": "test-code"}, {"error": "access_denied"}])
+@pytest.mark.parametrize("state", ["wrong-state", "", "\u00e5"])
+def test_authorize_invalid_state(
+    httpx_mock: HTTPXMock,
+    callback: Callback,
+    token_path: Path,
+    params: dict[str, str],
+    state: str,
+) -> None:
+    """The callback refuses a state that is not the one of the authorization URL."""
+    _, response = callback({**params, "state": state})
+
+    assert response.status_code == codes.BAD_REQUEST
+    assert response.json() == {"detail": "Invalid state parameter"}
+    assert httpx_mock.get_requests() == []
+    assert not token_path.exists()
+
+
+def test_authorize_error(callback: Callback) -> None:
+    """The callback returns an authorization error with the correct state."""
+    _, response = callback({"error": "access_denied", "state": TEST_STATE})
+
+    assert response.status_code == codes.OK
+    assert response.json() == {"error": "access_denied", "state": TEST_STATE}
 
 
 @pytest.mark.usefixtures("token_file")
