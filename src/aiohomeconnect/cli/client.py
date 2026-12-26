@@ -150,7 +150,7 @@ class TokenManager:
         """Check if the token is valid."""
         return self._token["expires_at"] > time.time() + TOKEN_EXPIRES_MARGIN
 
-    async def fetch_access_token(self, code: str) -> dict[str, Any]:
+    async def fetch_access_token(self, code: str) -> None:
         """Fetch the access token."""
         token = self._token = await self._client.fetch_token(
             self._token_url,
@@ -161,7 +161,6 @@ class TokenManager:
         self._validate_token()
         self.access_token = token["access_token"]
         await self.save_access_token()
-        return token
 
     async def load_access_token(self) -> None:
         """Load the access token."""

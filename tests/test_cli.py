@@ -1,20 +1,31 @@
 """Tests for the CLI."""
 
+from collections.abc import Callable
 import json
 from pathlib import Path
 import time
 from typing import Any
 from unittest.mock import patch
 
-from httpx import AsyncClient, ConnectError, ReadTimeout, codes
+from fastapi import FastAPI
+from httpx import (
+    ASGITransport,
+    AsyncClient,
+    ConnectError,
+    ReadTimeout,
+    Response,
+    codes,
+)
 import pytest
 from pytest_httpx import HTTPXMock
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from aiohomeconnect.cli import cli
 from aiohomeconnect.cli.client import TOKEN_FILE
+from aiohomeconnect.const import OAUTH2_TOKEN
 
 CREDENTIALS = ["client-id", "client-secret"]
+TEST_STATE = "test-state"
 TEST_HA_ID = "SIEMENS-HCS02DWH1-6BE58C26DCC1"
 GET_APPLIANCES = ["get-appliances", *CREDENTIALS]
 GET_OPERATION_STATE = ["get-operation-state", *CREDENTIALS, TEST_HA_ID]
@@ -32,19 +43,27 @@ GET_COMMANDS = [GET_APPLIANCES, GET_OPERATION_STATE]
 STREAM_COMMANDS = [SUBSCRIBE_ALL_APPLIANCES_EVENTS, SUBSCRIBE_APPLIANCE_EVENTS]
 API_COMMANDS = [*GET_COMMANDS, SET_SELECTED_PROGRAM_OPTION, *STREAM_COMMANDS]
 
+type Callback = Callable[[dict[str, str]], tuple[Result, Response]]
+
 runner = CliRunner()
 
 
 @pytest.fixture
-def token_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Provide a file with a valid token in the working directory."""
+def token_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Return the path of the token file in an empty working directory."""
     monkeypatch.chdir(tmp_path)
+    return tmp_path / TOKEN_FILE
+
+
+@pytest.fixture
+def token_file(token_path: Path) -> None:
+    """Provide a file with a valid token in the working directory."""
     token = {
         "access_token": "1234",
         "refresh_token": "5678",
         "expires_at": time.time() + 3600,
     }
-    (tmp_path / TOKEN_FILE).write_text(json.dumps(token), encoding="utf-8")
+    token_path.write_text(json.dumps(token), encoding="utf-8")
 
 
 @pytest.fixture
@@ -59,6 +78,31 @@ def http_clients(monkeypatch: pytest.MonkeyPatch) -> list[AsyncClient]:
 
     monkeypatch.setattr(AsyncClient, "__init__", record_init)
     return clients
+
+
+@pytest.fixture
+def callback(monkeypatch: pytest.MonkeyPatch) -> Callback:
+    """Return a function that runs authorize and sends one callback request."""
+    app = FastAPI()
+    monkeypatch.setattr("aiohomeconnect.cli.app", app)
+
+    def run_authorize(params: dict[str, str]) -> tuple[Result, Response]:
+        responses: list[Response] = []
+
+        async def serve() -> None:
+            async with AsyncClient(
+                transport=ASGITransport(app), base_url="http://localhost:5000"
+            ) as client:
+                responses.append(
+                    await client.get("/auth/external/callback", params=params)
+                )
+
+        with patch("aiohomeconnect.cli.uvicorn.Server.serve", side_effect=serve):
+            result = runner.invoke(cli, ["authorize", *CREDENTIALS])
+        assert result.exception is None
+        return result, responses[0]
+
+    return run_authorize
 
 
 def test_help() -> None:
@@ -242,6 +286,30 @@ def test_authorize_oauth_client_closed_after_error(
 
     assert result.exception is error
     assert [client.is_closed for client in http_clients] == [True]
+
+
+def test_authorize_tokens_not_printed(
+    httpx_mock: HTTPXMock, callback: Callback, token_path: Path
+) -> None:
+    """The authorize command saves the tokens and does not print them."""
+    httpx_mock.add_response(
+        url=OAUTH2_TOKEN,
+        json={
+            "access_token": "test-access-token",
+            "refresh_token": "test-refresh-token",
+            "expires_in": 86400,
+        },
+    )
+
+    result, response = callback({"code": "test-code", "state": TEST_STATE})
+
+    assert response.status_code == codes.OK
+    assert f"Token fetched and saved to {TOKEN_FILE}" in result.stdout
+    assert "test-access-token" not in result.output
+    assert "test-refresh-token" not in result.output
+    token = json.loads(token_path.read_text(encoding="utf-8"))
+    assert token["access_token"] == "test-access-token"
+    assert token["refresh_token"] == "test-refresh-token"
 
 
 @pytest.mark.usefixtures("token_file")
