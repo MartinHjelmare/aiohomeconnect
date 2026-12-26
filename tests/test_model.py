@@ -1,5 +1,7 @@
 """Tests for the model module."""
 
+from typing import Any
+
 import pytest
 
 from aiohomeconnect.model import (
@@ -9,12 +11,16 @@ from aiohomeconnect.model import (
     Option,
     OptionKey,
     Program,
+    ProgramDefinition,
     ProgramKey,
     SettingKey,
     StatusKey,
 )
 from aiohomeconnect.model.appliance import HomeAppliance
-from aiohomeconnect.model.program import ProgramDefinitionConstraints
+from aiohomeconnect.model.program import (
+    ProgramDefinitionConstraints,
+    ProgramDefinitionOption,
+)
 from aiohomeconnect.model.setting import SettingConstraints
 from aiohomeconnect.model.status import StatusConstraints
 
@@ -27,6 +33,44 @@ def test_unknown_enum_values() -> None:
     assert ProgramKey(value) is ProgramKey.UNKNOWN
     assert SettingKey(value) is SettingKey.UNKNOWN
     assert StatusKey(value) is StatusKey.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("model", "data", "unknown_key"),
+    [
+        (Option, {"value": 1}, OptionKey.UNKNOWN),
+        (Program, {}, ProgramKey.UNKNOWN),
+        (ProgramDefinition, {}, ProgramKey.UNKNOWN),
+        (ProgramDefinitionOption, {"type": "Int"}, OptionKey.UNKNOWN),
+    ],
+)
+def test_raw_key_of_unknown_key(
+    model: type[Option | Program | ProgramDefinition | ProgramDefinitionOption],
+    data: dict[str, Any],
+    unknown_key: OptionKey | ProgramKey,
+) -> None:
+    """Test that the key from the API is kept when the key is unknown."""
+    instance = model.from_dict({"key": "a not known value", **data})
+
+    assert instance.key is unknown_key
+    assert instance.raw_key == "a not known value"
+
+
+@pytest.mark.parametrize(
+    "instance",
+    [
+        Option(OptionKey.BSH_COMMON_DURATION, 300),
+        Program(ProgramKey.DISHCARE_DISHWASHER_ECO_50),
+        ProgramDefinition(ProgramKey.DISHCARE_DISHWASHER_ECO_50),
+        ProgramDefinitionOption(OptionKey.BSH_COMMON_DURATION, "Int"),
+    ],
+    ids=lambda instance: type(instance).__name__,
+)
+def test_raw_key_defaults_to_none(
+    instance: Option | Program | ProgramDefinition | ProgramDefinitionOption,
+) -> None:
+    """Test that a model can be created without the raw key."""
+    assert instance.raw_key is None
 
 
 async def test_options_settings_status_references_at_events() -> None:
@@ -153,6 +197,7 @@ def test_option_to_dict_uses_api_keys() -> None:
         name="Duration",
         display_value="5 min",
         unit="seconds",
+        raw_key="BSH.Common.Option.Duration",
     )
     option_data = {
         "key": "BSH.Common.Option.Duration",
@@ -166,6 +211,47 @@ def test_option_to_dict_uses_api_keys() -> None:
     assert Option.from_dict(option.to_dict()) == option
     assert ArrayOfOptions([option]).to_dict() == {"options": [option_data]}
     assert Program(options=[option]).to_dict() == {"options": [option_data]}
+
+
+@pytest.mark.parametrize(
+    ("instance", "expected"),
+    [
+        (
+            Option(OptionKey.BSH_COMMON_DURATION, 300, raw_key="raw"),
+            {"key": "BSH.Common.Option.Duration", "value": 300},
+        ),
+        (
+            Program(ProgramKey.DISHCARE_DISHWASHER_ECO_50, raw_key="raw"),
+            {"key": "Dishcare.Dishwasher.Program.Eco50"},
+        ),
+        (
+            ProgramDefinition(ProgramKey.DISHCARE_DISHWASHER_ECO_50, raw_key="raw"),
+            {
+                "key": "Dishcare.Dishwasher.Program.Eco50",
+                "name": None,
+                "options": None,
+            },
+        ),
+        (
+            ProgramDefinitionOption(
+                OptionKey.BSH_COMMON_DURATION, "Int", raw_key="raw"
+            ),
+            {
+                "key": "BSH.Common.Option.Duration",
+                "type": "Int",
+                "name": None,
+                "unit": None,
+                "constraints": None,
+            },
+        ),
+    ],
+)
+def test_raw_key_is_not_serialized(
+    instance: Option | Program | ProgramDefinition | ProgramDefinitionOption,
+    expected: dict[str, Any],
+) -> None:
+    """Test that the raw key is not part of the serialized data."""
+    assert instance.to_dict() == expected
 
 
 @pytest.mark.parametrize(

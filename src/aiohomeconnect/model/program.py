@@ -21,6 +21,11 @@ class Program(DataClassJSONMixin):
     name: str | None = None
     options: list[Option] | None = None
     constraints: ProgramConstraints | None = None
+    raw_key: str | None = field(
+        default=None,
+        kw_only=True,
+        metadata=field_options(alias="key", serialize="omit"),
+    )
 
     class Config(BaseConfig):
         """Config for mashumaro."""
@@ -102,6 +107,11 @@ class ProgramDefinition(DataClassJSONMixin):
     key: ProgramKey
     name: str | None = None
     options: list[ProgramDefinitionOption] | None = None
+    raw_key: str | None = field(
+        default=None,
+        kw_only=True,
+        metadata=field_options(alias="key", serialize="omit"),
+    )
 
 
 @dataclass
@@ -134,6 +144,11 @@ class ProgramDefinitionOption(DataClassJSONMixin):
     name: str | None = None
     unit: str | None = None
     constraints: ProgramDefinitionConstraints | None = None
+    raw_key: str | None = field(
+        default=None,
+        kw_only=True,
+        metadata=field_options(alias="key", serialize="omit"),
+    )
 
 
 @dataclass
@@ -147,6 +162,11 @@ class Option(DataClassJSONMixin):
         default=None, metadata=field_options(alias="displayvalue")
     )
     unit: str | None = None
+    raw_key: str | None = field(
+        default=None,
+        kw_only=True,
+        metadata=field_options(alias="key", serialize="omit"),
+    )
 
     class Config(BaseConfig):
         """Config for mashumaro."""
