@@ -10,19 +10,15 @@ import typer
 import uvicorn
 
 from aiohomeconnect.model import OptionKey, StatusKey
-from aiohomeconnect.model.error import (
-    EventStreamInterruptedError,
-    HomeConnectApiError,
-    HomeConnectRequestError,
-)
+from aiohomeconnect.model.error import EventStreamInterruptedError, HomeConnectError
 
 from .client import CLIClient, Server, TokenManager
 
 app = FastAPI()
 cli = typer.Typer()
 console = Console()
-error_console = Console(stderr=True, style="bold red")
-warning_console = Console(style="bold yellow")
+error_console = Console(stderr=True, style="bold red", markup=False, emoji=False)
+warning_console = Console(style="bold yellow", markup=False, emoji=False)
 logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
     format=(
@@ -101,9 +97,7 @@ async def _get_appliances(
     try:
         client = CLIClient(client_id, client_secret, server=server)
         console.log(await client.get_home_appliances())
-    except HomeConnectApiError as e:
-        error_console.log(f"{type(e).__name__}: {e}")
-    except HomeConnectRequestError as e:
+    except HomeConnectError as e:
         error_console.log(f"{type(e).__name__}: {e}")
 
 
@@ -132,9 +126,7 @@ async def _get_operation_state(
                 ha_id, status_key=StatusKey.BSH_COMMON_OPERATION_STATE
             )
         )
-    except HomeConnectApiError as e:
-        error_console.log(f"{type(e).__name__}: {e}")
-    except HomeConnectRequestError as e:
+    except HomeConnectError as e:
         error_console.log(f"{type(e).__name__}: {e}")
 
 
@@ -188,9 +180,7 @@ async def _set_selected_program_option(
         await client.set_selected_program_option(
             ha_id, option_key=option_key, value=value
         )
-    except HomeConnectApiError as e:
-        error_console.log(f"{type(e).__name__}: {e}")
-    except HomeConnectRequestError as e:
+    except HomeConnectError as e:
         error_console.log(f"{type(e).__name__}: {e}")
 
 
@@ -220,10 +210,7 @@ async def _subscribe_all_appliances_events(
                 console.log(event)
         except EventStreamInterruptedError as e:
             warning_console.log(f"{type(e).__name__}: {e} continuing...")
-        except HomeConnectApiError as e:
-            error_console.log(f"{type(e).__name__}: {e}")
-            break
-        except HomeConnectRequestError as e:
+        except HomeConnectError as e:
             error_console.log(f"{type(e).__name__}: {e}")
             break
 
@@ -256,10 +243,7 @@ async def _subscribe_appliance_events(
                 console.log(event)
         except EventStreamInterruptedError as e:
             warning_console.log(f"{type(e).__name__}: {e} continuing...")
-        except HomeConnectApiError as e:
-            error_console.log(f"{type(e).__name__}: {e}")
-            break
-        except HomeConnectRequestError as e:
+        except HomeConnectError as e:
             error_console.log(f"{type(e).__name__}: {e}")
             break
 
