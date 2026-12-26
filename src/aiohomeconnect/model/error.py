@@ -112,9 +112,8 @@ class InternalServerError(HomeConnectApiError):
     """Represent InternalServerError."""
 
 
-@dataclass(eq=False)
-class Conflict(HomeConnectApiError):  # noqa: N818
-    """Represent Conflict."""
+# Deprecated alias of ConflictError, kept for backward compatibility.
+Conflict = ConflictError
 
 
 class HomeConnectRequestError(HomeConnectError):

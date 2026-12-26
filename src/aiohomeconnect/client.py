@@ -52,7 +52,6 @@ from .model import (
 )
 from .model.error import (
     ActiveProgramNotSetError,
-    Conflict,
     ConflictError,
     EventStreamInterruptedError,
     ForbiddenError,
@@ -342,7 +341,7 @@ class Client:
             f"/homeappliances/{ha_id}/programs",
             ArrayOfPrograms,
             accept_language=accept_language,
-            errors={codes.CONFLICT: Conflict},
+            errors={codes.CONFLICT: ConflictError},
         )
 
     async def get_available_programs(
