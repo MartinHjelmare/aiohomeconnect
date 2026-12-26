@@ -1,9 +1,11 @@
 """Tests for the model module."""
 
+import inspect
 from typing import Any
 
 import pytest
 
+from aiohomeconnect import model as model_package
 from aiohomeconnect.model import (
     ApplianceType,
     ArrayOfOptions,
@@ -15,6 +17,14 @@ from aiohomeconnect.model import (
     ProgramKey,
     SettingKey,
     StatusKey,
+    appliance,
+    command,
+    error,
+    event,
+    image,
+    program,
+    setting,
+    status,
 )
 from aiohomeconnect.model.appliance import HomeAppliance
 from aiohomeconnect.model.program import (
@@ -23,6 +33,27 @@ from aiohomeconnect.model.program import (
 )
 from aiohomeconnect.model.setting import SettingConstraints
 from aiohomeconnect.model.status import StatusConstraints
+
+# The classes that the submodules define. Imported classes are left out,
+# and so is the deprecated alias Conflict, which has the name ConflictError.
+PUBLIC_CLASSES = sorted(
+    {
+        member
+        for module in (
+            appliance,
+            command,
+            error,
+            event,
+            image,
+            program,
+            setting,
+            status,
+        )
+        for _, member in inspect.getmembers(module, inspect.isclass)
+        if member.__module__ == module.__name__
+    },
+    key=lambda member: member.__name__,
+)
 
 
 def test_unknown_enum_values() -> None:
@@ -285,3 +316,21 @@ def test_constraints_keep_number_type(
     assert type(constraints.min) is value_type
     assert type(constraints.max) is value_type
     assert type(constraints.step_size) is value_type
+
+
+@pytest.mark.parametrize("public_class", PUBLIC_CLASSES)
+def test_model_exports_class(public_class: type) -> None:
+    """Test that the model package exports each class of the submodules."""
+    assert public_class.__name__ in model_package.__all__
+    assert getattr(model_package, public_class.__name__) is public_class
+
+
+def test_model_exports_language() -> None:
+    """Test that Language is a declared public name of the model package."""
+    assert "Language" in model_package.__all__
+
+
+@pytest.mark.parametrize("name", model_package.__all__)
+def test_model_all_names_exist(name: str) -> None:
+    """Test that each name in __all__ exists in the model package."""
+    assert hasattr(model_package, name)
