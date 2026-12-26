@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from enum import StrEnum
+import hmac
 import json
 from pathlib import Path
 import time
@@ -145,6 +146,12 @@ class TokenManager:
             self._authorization_url,
         )
         return uri
+
+    def is_state_valid(self, state: str) -> bool:
+        """Check if the state is the one of the authorization URL."""
+        return self._state is not None and hmac.compare_digest(
+            state.encode(), self._state.encode()
+        )
 
     def is_token_valid(self) -> bool:
         """Check if the token is valid."""

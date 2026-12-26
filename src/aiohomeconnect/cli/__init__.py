@@ -55,6 +55,8 @@ async def _authorize(client_id: str, client_secret: str, server: Server) -> None
         error: str | None = None,
     ) -> dict[str, str]:
         """Handle the authorization callback."""
+        if not token_manager.is_state_valid(state):
+            raise HTTPException(status_code=400, detail="Invalid state parameter")
         if error is not None:
             return {"error": error, "state": state}
         if code is None:
