@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.43.4 (2026-12-26)
+
+### Bug Fixes
+
+- Keep decimals in min, max and stepsize constraints
+  ([#233](https://github.com/MartinHjelmare/aiohomeconnect/pull/233),
+  [`80505d4`](https://github.com/MartinHjelmare/aiohomeconnect/commit/80505d4dd89a9a09755903a006371f018c3259d9))
+
+
 ## v0.43.3 (2026-12-26)
 
 ### Bug Fixes
