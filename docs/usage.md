@@ -226,7 +226,7 @@ async def try_stop(client: Client, ha_id: str) -> None:
 
 ## Events
 
-`stream_all_events` gives the events of all appliances. `stream_events` gives the events of one appliance. Both are asynchronous generators, and the connection to the API stays open while you use the generator:
+`stream_all_events` gives the events of all appliances. `stream_events` gives the events of one appliance. Both return an asynchronous generator, and the connection to the API stays open while you use the generator:
 
 ```python
 from contextlib import aclosing
@@ -263,7 +263,7 @@ The function returns `False` if the server closes the stream before a program is
 
 Always use [`contextlib.aclosing`](https://docs.python.org/3/library/contextlib.html#contextlib.aclosing), as in the example. If you leave the `async for` loop early, with `break`, `return` or an exception, Python does not close the generator. The connection then stays open until Python removes the generator from memory.
 
-This is important because the API permits only a small number of open event streams for each client and user account. With `aclosing`, the generator closes when the block ends, and the library then closes the connection. This can occur a short time after the end of the block.
+This is important because the API permits only a small number of open event streams for each client and user account. With `aclosing`, the generator closes when the block ends, and the library closes the connection before the program continues after the block.
 
 ### Connect again
 

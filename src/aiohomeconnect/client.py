@@ -899,7 +899,7 @@ class Client:
                     ) from err
                 yield event_message
 
-    async def stream_all_events(
+    def stream_all_events(
         self,
         *,
         accept_language: Language | None = Language.EN,
@@ -936,13 +936,12 @@ class Client:
         * [Program progress changes](https://api-docs.home-connect.com/events#program-progress-changes)
         * [Home appliance state changes](https://api-docs.home-connect.com/events#home-appliance-state-changes)
         """
-        async for event in self._stream_events(
+        return self._stream_events(
             "/homeappliances/events",
             accept_language=accept_language,
-        ):
-            yield event
+        )
 
-    async def stream_events(
+    def stream_events(
         self,
         ha_id: str,
         *,
@@ -987,8 +986,7 @@ class Client:
         * [Program progress changes](https://api-docs.home-connect.com/events#program-progress-changes)
         * [Home appliance state changes](https://api-docs.home-connect.com/events#home-appliance-state-changes)
         """
-        async for event in self._stream_events(
+        return self._stream_events(
             f"/homeappliances/{ha_id}/events",
             accept_language=accept_language,
-        ):
-            yield event
+        )
