@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.43.1 (2026-12-26)
+
+### Bug Fixes
+
+- Set retry_after on event stream rate limit errors
+  ([#227](https://github.com/MartinHjelmare/aiohomeconnect/pull/227),
+  [`3948fb2`](https://github.com/MartinHjelmare/aiohomeconnect/commit/3948fb26701fc8bc918287b2007ffeba279e7816))
+
+
 ## v0.43.0 (2026-11-10)
 
 ### Features
