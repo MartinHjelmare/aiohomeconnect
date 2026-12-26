@@ -100,9 +100,11 @@ APPLIANCE = HomeAppliance(
     connected=True,
 )
 OPTION_DATA = {"key": OPTION_KEY.value, "value": 3600, "unit": "seconds"}
-OPTION = Option(key=OPTION_KEY, value=3600, unit="seconds")
+OPTION = Option(key=OPTION_KEY, value=3600, unit="seconds", raw_key=OPTION_KEY.value)
 PROGRAM_DATA = {"key": PROGRAM_KEY.value, "name": "Eco", "options": [OPTION_DATA]}
-PROGRAM = Program(key=PROGRAM_KEY, name="Eco", options=[OPTION])
+PROGRAM = Program(
+    key=PROGRAM_KEY, name="Eco", options=[OPTION], raw_key=PROGRAM_KEY.value
+)
 SETTING_DATA = {
     "key": SETTING_KEY.value,
     "value": POWER_ON,
@@ -198,7 +200,7 @@ ENDPOINT_CASES = [
                     ),
                 )
             ],
-            active=Program(key=PROGRAM_KEY),
+            active=Program(key=PROGRAM_KEY, raw_key=PROGRAM_KEY.value),
         ),
         errors={codes.CONFLICT: Conflict},
     ),
@@ -259,8 +261,10 @@ ENDPOINT_CASES = [
                     constraints=ProgramDefinitionConstraints(
                         min=60, max=86340, step_size=60
                     ),
+                    raw_key=OPTION_KEY.value,
                 )
             ],
+            raw_key=PROGRAM_KEY.value,
         ),
         errors={codes.CONFLICT: ProgramNotAvailableError},
     ),
