@@ -506,13 +506,11 @@ ENDPOINT_CASES = [
 
 ENDPOINT_CASE_IDS = [case.method for case in ENDPOINT_CASES]
 
-# The body that the client sends today for an option with a display value.
-# The model reads "displayvalue" but writes "display_value".
 FULL_OPTION_BODY = {
     "key": OPTION_KEY.value,
     "value": 3600,
     "name": "Duration",
-    "display_value": "1 h",
+    "displayvalue": "1 h",
     "unit": "seconds",
 }
 FULL_OPTION_KWARGS = {
