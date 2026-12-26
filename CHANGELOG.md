@@ -2,6 +2,38 @@
 
 <!-- version list -->
 
+## v0.44.0 (2026-12-26)
+
+### Bug Fixes
+
+- Make API errors hashable ([#241](https://github.com/MartinHjelmare/aiohomeconnect/pull/241),
+  [`bb36824`](https://github.com/MartinHjelmare/aiohomeconnect/commit/bb36824a21733d9c5d202a8e63c66fe687f65860))
+
+- Raise HomeConnectResponseError for an invalid success response body
+  ([#236](https://github.com/MartinHjelmare/aiohomeconnect/pull/236),
+  [`b34b980`](https://github.com/MartinHjelmare/aiohomeconnect/commit/b34b98074cd7eaa79913ad080bea1bf1a95a4223))
+
+- Raise HomeConnectResponseError for invalid event data in the event stream
+  ([#237](https://github.com/MartinHjelmare/aiohomeconnect/pull/237),
+  [`63631f2`](https://github.com/MartinHjelmare/aiohomeconnect/commit/63631f238b0470ce1bfca8a7e8197a8a5b82cde6))
+
+### Features
+
+- Add raw_key to the option and program models
+  ([#238](https://github.com/MartinHjelmare/aiohomeconnect/pull/238),
+  [`4678e4f`](https://github.com/MartinHjelmare/aiohomeconnect/commit/4678e4f0a6683e44ee1ee93bddd6c91cd1f6e331))
+
+- Add the HTTP status code to API errors
+  ([#239](https://github.com/MartinHjelmare/aiohomeconnect/pull/239),
+  [`0531eb7`](https://github.com/MartinHjelmare/aiohomeconnect/commit/0531eb77a1d34c664b40a5a5a5c8a658fbad3d34))
+
+### Performance Improvements
+
+- Skip the response body decode when debug logging is off
+  ([#235](https://github.com/MartinHjelmare/aiohomeconnect/pull/235),
+  [`ca3f06c`](https://github.com/MartinHjelmare/aiohomeconnect/commit/ca3f06c3d96ec4e97fc156aa91082c231293e0ee))
+
+
 ## v0.43.4 (2026-12-26)
 
 ### Bug Fixes
