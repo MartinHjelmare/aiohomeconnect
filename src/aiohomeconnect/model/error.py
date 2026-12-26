@@ -117,7 +117,13 @@ Conflict = ConflictError
 
 
 class HomeConnectRequestError(HomeConnectError):
-    """Represent the error cause when the event stream ends abruptly."""
+    """Represent the error cause when a request or the event stream fails.
+
+    This includes a connection error and a timeout,
+    but not an error response from the API.
+    A read timeout or a protocol error by the server in the event stream
+    raises EventStreamInterruptedError and not this error.
+    """
 
 
 class HomeConnectResponseError(HomeConnectError):
