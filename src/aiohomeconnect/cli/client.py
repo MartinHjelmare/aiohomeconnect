@@ -8,7 +8,7 @@ from enum import StrEnum
 import json
 from pathlib import Path
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any, Self
 
 from authlib.integrations.httpx_client import AsyncOAuth2Client
 from httpx import AsyncClient
@@ -22,6 +22,9 @@ from aiohomeconnect.const import (
     OAUTH2_TOKEN,
     OAUTH2_TOKEN_CHINA,
 )
+
+if TYPE_CHECKING:
+    from types import TracebackType
 
 TOKEN_FILE = "token.json"  # noqa: S105
 TOKEN_EXPIRES_MARGIN = 20
@@ -47,19 +50,31 @@ class CLIClient(Client):
     ) -> None:
         """Initialize the client."""
         host = API_ENDPOINT_CHINA if server == Server.CN else API_ENDPOINT
-        super().__init__(
-            Auth(
-                AsyncClient(),
-                host,
-                TokenManager(
-                    client_id=client_id,
-                    client_secret=client_secret,
-                    redirect_uri=redirect_uri,
-                    scope=scope,
-                    server=server,
-                ),
-            ),
+        self._httpx_client = AsyncClient()
+        self._token_manager = TokenManager(
+            client_id=client_id,
+            client_secret=client_secret,
+            redirect_uri=redirect_uri,
+            scope=scope,
+            server=server,
         )
+        super().__init__(Auth(self._httpx_client, host, self._token_manager))
+
+    async def __aenter__(self) -> Self:
+        """Return the client."""
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        """Close the HTTP clients."""
+        try:
+            await self._httpx_client.aclose()
+        finally:
+            await self._token_manager.close()
 
 
 class Auth(AbstractAuth):
@@ -119,6 +134,10 @@ class TokenManager:
             scope=scope,
             redirect_uri=redirect_uri,
         )
+
+    async def close(self) -> None:
+        """Close the OAuth client."""
+        await self._client.aclose()
 
     async def create_authorization_url(self) -> str:
         """Create the authorization URL."""
