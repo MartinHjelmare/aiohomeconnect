@@ -397,6 +397,8 @@ async def test_stream_all_events(
         (codes.UNAUTHORIZED, UnauthorizedError),
         (codes.FORBIDDEN, ForbiddenError),
         (codes.NOT_ACCEPTABLE, NotAcceptableError),
+        (codes.REQUEST_TIMEOUT, RequestTimeoutError),
+        (codes.UNSUPPORTED_MEDIA_TYPE, UnsupportedMediaTypeError),
         (codes.IM_A_TEAPOT, HomeConnectApiError),
         (codes.TOO_MANY_REQUESTS, TooManyRequestsError),
         (codes.INTERNAL_SERVER_ERROR, InternalServerError),
@@ -632,3 +634,68 @@ async def test_stream_events_request_error(
 
     with pytest.raises(expected_exception):
         await anext(client.stream_all_events())
+
+
+RETRY_AFTER_CASES = [
+    ({"Retry-After": "120"}, 120),
+    ({"Retry-After": " 1.5 "}, 1.5),
+    ({"Retry-After": "0"}, 0),
+    ({"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}, None),
+    ({"Retry-After": "soon"}, None),
+    ({"Retry-After": "-5"}, None),
+    ({"Retry-After": "nan"}, None),
+    ({"Retry-After": "inf"}, None),
+    ({"Retry-After": ""}, None),
+    ({}, None),
+]
+
+
+@pytest.mark.parametrize(("headers", "expected"), RETRY_AFTER_CASES)
+async def test_rate_limit_error_retry_after(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    headers: dict[str, str],
+    expected: float | None,
+) -> None:
+    """Test the Retry-After header of a request rate limit error."""
+    httpx_mock.add_response(
+        url="https://example.com/api/homeappliances",
+        status_code=codes.TOO_MANY_REQUESTS,
+        json={
+            "error": {"key": "some_error_key", "description": "some_error_description"}
+        },
+        headers=headers,
+    )
+
+    client = Client(AuthClient(httpx_client, "https://example.com"))
+
+    with pytest.raises(TooManyRequestsError) as exc_info:
+        await client.get_home_appliances()
+
+    assert exc_info.value.retry_after == expected
+
+
+@pytest.mark.parametrize(("headers", "expected"), RETRY_AFTER_CASES)
+async def test_stream_all_events_rate_limit_retry_after(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    headers: dict[str, str],
+    expected: float | None,
+) -> None:
+    """Test the Retry-After header of an event stream rate limit error."""
+    httpx_mock.add_response(
+        url="https://example.com/api/homeappliances/events",
+        status_code=codes.TOO_MANY_REQUESTS,
+        json={
+            "error": {"key": "some_error_key", "description": "some_error_description"}
+        },
+        headers=headers,
+    )
+
+    client = Client(AuthClient(httpx_client, "https://example.com"))
+
+    with pytest.raises(TooManyRequestsError) as exc_info:
+        await anext(client.stream_all_events())
+
+    assert exc_info.value.key == "some_error_key"
+    assert exc_info.value.retry_after == expected
