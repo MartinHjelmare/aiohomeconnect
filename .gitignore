@@ -217,7 +217,3 @@ __marimo__/
 
 # CLI token file
 token.json
-
-# Swagger YAML
-hcsdk.yaml
-hcsdk-production.yaml
