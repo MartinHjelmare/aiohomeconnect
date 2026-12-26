@@ -28,6 +28,7 @@ dependencies = [
 cli = [
     { name = "authlib" },
     { name = "fastapi" },
+    { name = "rich" },
     { name = "typer" },
     { name = "uvicorn" },
 ]
@@ -60,6 +61,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28.0,<1" },
     { name = "httpx-sse", specifier = ">=0.4.0,<1" },
     { name = "mashumaro", specifier = ">=3.15,<4" },
+    { name = "rich", marker = "extra == 'cli'", specifier = ">=13.8.0,<16" },
     { name = "typer", marker = "extra == 'cli'", specifier = ">=0.15,<1" },
     { name = "uvicorn", marker = "extra == 'cli'", specifier = ">=0.34.0,<1" },
 ]
