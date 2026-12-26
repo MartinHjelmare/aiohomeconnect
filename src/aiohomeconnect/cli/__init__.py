@@ -12,7 +12,7 @@ import uvicorn
 from aiohomeconnect.model import OptionKey, StatusKey
 from aiohomeconnect.model.error import EventStreamInterruptedError, HomeConnectError
 
-from .client import CLIClient, Server, TokenManager
+from .client import TOKEN_FILE, CLIClient, Server, TokenManager
 
 app = FastAPI()
 cli = typer.Typer()
@@ -62,17 +62,13 @@ async def _authorize(client_id: str, client_secret: str, server: Server) -> None
                 status_code=400,
                 detail="Missing both code and error parameter, one is required",
             )
-        token = await fetch_token(code)
-        console.log(f"Token fetched: {token}")
+        await token_manager.fetch_access_token(code)
+        console.log(f"Token fetched and saved to {TOKEN_FILE}")
         return {"code": code, "state": state}
 
     uvicorn_server = uvicorn.Server(
         uvicorn.Config("aiohomeconnect.cli:app", port=5000, log_level="info"),
     )
-
-    async def fetch_token(code: str) -> dict[str, Any]:
-        """Stop the server."""
-        return await token_manager.fetch_access_token(code)
 
     console.print(f"Visit the following URL to authorize this client:\n{uri}")
     try:
