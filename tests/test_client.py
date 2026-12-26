@@ -6,10 +6,11 @@ from typing import Any
 from unittest.mock import PropertyMock, patch
 
 from httpx import AsyncClient, ReadTimeout, RequestError, Response, codes
+from mashumaro.exceptions import InvalidFieldValue, MissingField
 import pytest
 from pytest_httpx import HTTPXMock, IteratorStream
 
-from aiohomeconnect.client import AbstractAuth, Client
+from aiohomeconnect.client import ERROR_TEXT_MAX_LENGTH, AbstractAuth, Client
 from aiohomeconnect.model import (
     ArrayOfEvents,
     ArrayOfOptions,
@@ -27,6 +28,7 @@ from aiohomeconnect.model.error import (
     ForbiddenError,
     HomeConnectApiError,
     HomeConnectRequestError,
+    HomeConnectResponseError,
     InternalServerError,
     NotAcceptableError,
     RequestTimeoutError,
@@ -171,6 +173,31 @@ STREAM_EVENT_CASES = [
     (
         "",
         EventMessage(TEST_HA_ID, TEST_EVENT_TYPE, ArrayOfEvents([])),
+    ),
+]
+
+INVALID_EVENT_DATA_CASES = [
+    pytest.param("<html></html>", json.JSONDecodeError, id="not_json"),
+    pytest.param("null", TypeError, id="null"),
+    pytest.param("1", TypeError, id="number"),
+    pytest.param("[]", ValueError, id="list"),
+    pytest.param('"text"', ValueError, id="string"),
+    pytest.param("{}", MissingField, id="missing_field"),
+    pytest.param('{"items": null}', InvalidFieldValue, id="items_null"),
+    pytest.param('{"items": "text"}', InvalidFieldValue, id="items_string"),
+    pytest.param('{"items": [{}]}', InvalidFieldValue, id="items_invalid_item"),
+    pytest.param(
+        json.dumps(
+            {
+                "handling": "none",
+                "key": EventKey.BSH_COMMON_APPLIANCE_DISCONNECTED.value,
+                "level": "hint",
+                "timestamp": "text",
+                "value": True,
+            }
+        ),
+        InvalidFieldValue,
+        id="wrong_field_type",
     ),
 ]
 
@@ -466,6 +493,59 @@ async def test_stream_all_events(
     ]
 
 
+@pytest.mark.parametrize(("event_data", "cause"), INVALID_EVENT_DATA_CASES)
+async def test_stream_all_events_invalid_event_data(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    event_data: str,
+    cause: type[Exception],
+) -> None:
+    """Test stream all events with invalid event data."""
+    httpx_mock.add_response(
+        url="https://example.com/api/homeappliances/events",
+        text=f"id: {TEST_HA_ID}\ndata: {event_data}\nevent: {TEST_EVENT_TYPE}\n\n",
+        headers={"Content-Type": "text/event-stream"},
+    )
+
+    client = Client(AuthClient(httpx_client, "https://example.com"))
+    event_stream = client.stream_all_events()
+
+    assert await anext(event_stream) is None
+    with pytest.raises(
+        HomeConnectResponseError, match=r"^Invalid event data \(Event: NOTIFY\): "
+    ) as exc_info:
+        await anext(event_stream)
+
+    assert isinstance(exc_info.value.__cause__, cause)
+
+
+async def test_stream_all_events_invalid_event_data_text_truncated(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+) -> None:
+    """Test that the error text of invalid event data is truncated."""
+    event_data = json.dumps({"items": "a" * 1000})
+    httpx_mock.add_response(
+        url="https://example.com/api/homeappliances/events",
+        text=f"id: {TEST_HA_ID}\ndata: {event_data}\nevent: {TEST_EVENT_TYPE}\n\n",
+        headers={"Content-Type": "text/event-stream"},
+    )
+
+    client = Client(AuthClient(httpx_client, "https://example.com"))
+    event_stream = client.stream_all_events()
+
+    assert await anext(event_stream) is None
+    with pytest.raises(HomeConnectResponseError) as exc_info:
+        await anext(event_stream)
+
+    error_text = str(exc_info.value.__cause__)
+    assert len(error_text) > ERROR_TEXT_MAX_LENGTH
+    assert str(exc_info.value) == (
+        "Invalid event data (Event: NOTIFY): InvalidFieldValue: "
+        f"{error_text[:ERROR_TEXT_MAX_LENGTH]}"
+    )
+
+
 @pytest.mark.parametrize(
     ("status_code", "exception"),
     [
@@ -568,6 +648,32 @@ async def test_stream_events(
         None,  # Successfully connected yield signal from the generator
         event_message,
     ]
+
+
+@pytest.mark.parametrize(("event_data", "cause"), INVALID_EVENT_DATA_CASES)
+async def test_stream_events_invalid_event_data(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+    event_data: str,
+    cause: type[Exception],
+) -> None:
+    """Test stream events for one appliance with invalid event data."""
+    httpx_mock.add_response(
+        url=f"https://example.com/api/homeappliances/{TEST_HA_ID}/events",
+        text=f"id: {TEST_HA_ID}\ndata: {event_data}\nevent: {TEST_EVENT_TYPE}\n\n",
+        headers={"Content-Type": "text/event-stream"},
+    )
+
+    client = Client(AuthClient(httpx_client, "https://example.com"))
+    event_stream = client.stream_events(TEST_HA_ID)
+
+    assert await anext(event_stream) is None
+    with pytest.raises(
+        HomeConnectResponseError, match=r"^Invalid event data \(Event: NOTIFY\): "
+    ) as exc_info:
+        await anext(event_stream)
+
+    assert isinstance(exc_info.value.__cause__, cause)
 
 
 async def test_stream_all_events_ignore_keep_alive(

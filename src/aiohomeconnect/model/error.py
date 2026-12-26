@@ -114,7 +114,10 @@ class HomeConnectRequestError(HomeConnectError):
 
 
 class HomeConnectResponseError(HomeConnectError):
-    """Represent the error cause when a success response has an invalid body."""
+    """Represent the error cause when a success response has an invalid body.
+
+    This includes an event with invalid data in the event stream.
+    """
 
 
 class EventStreamInterruptedError(HomeConnectError):

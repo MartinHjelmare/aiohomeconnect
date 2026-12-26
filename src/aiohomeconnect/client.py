@@ -880,7 +880,14 @@ class Client:
 
                 if sse.event not in EventType or sse.event == EventType.KEEP_ALIVE:
                     continue
-                yield EventMessage.from_server_sent_event(sse)
+                try:
+                    event_message = EventMessage.from_server_sent_event(sse)
+                except (ValueError, LookupError, TypeError) as err:
+                    raise HomeConnectResponseError(
+                        f"Invalid event data (Event: {sse.event}): "
+                        f"{type(err).__name__}: {str(err)[:ERROR_TEXT_MAX_LENGTH]}"
+                    ) from err
+                yield event_message
 
     async def stream_all_events(
         self,
@@ -908,6 +915,9 @@ class Client:
         The id contains the home appliance ID. (except for KEEP-ALIVE event type)
 
         None is yielded when the connection has been established successfully.
+
+        Raise HomeConnectResponseError if the data of an event can't be parsed.
+        The error ends the stream.
 
         Further documentation can be found here:
         * [Events availability matrix](https://api-docs.home-connect.com/events#availability-matrix)
@@ -956,6 +966,9 @@ class Client:
         The id contains the home appliance ID.
 
         None is yielded when the connection has been established successfully.
+
+        Raise HomeConnectResponseError if the data of an event can't be parsed.
+        The error ends the stream.
 
         Further documentation can be found here:
         * [Events availability matrix](https://api-docs.home-connect.com/events#availability-matrix)
