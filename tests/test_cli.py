@@ -126,8 +126,8 @@ def test_api_error(httpx_mock: HTTPXMock, args: list[str]) -> None:
 
     result = runner.invoke(cli, args)
 
-    assert result.exception is None
-    assert result.exit_code == 0
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
     assert "ForbiddenError: " in result.stderr
 
 
@@ -139,8 +139,8 @@ def test_request_error(httpx_mock: HTTPXMock, args: list[str]) -> None:
 
     result = runner.invoke(cli, args)
 
-    assert result.exception is None
-    assert result.exit_code == 0
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
     assert "HomeConnectRequestError: " in result.stderr
 
 
@@ -152,8 +152,8 @@ def test_invalid_response_body(httpx_mock: HTTPXMock, args: list[str]) -> None:
 
     result = runner.invoke(cli, args)
 
-    assert result.exception is None
-    assert result.exit_code == 0
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
     assert "HomeConnectResponseError: " in result.stderr
 
 
@@ -168,8 +168,8 @@ def test_invalid_event_data(httpx_mock: HTTPXMock, args: list[str]) -> None:
 
     result = runner.invoke(cli, args)
 
-    assert result.exception is None
-    assert result.exit_code == 0
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
     assert "HomeConnectResponseError: " in result.stderr
 
 
@@ -182,8 +182,8 @@ def test_event_stream_interrupted(httpx_mock: HTTPXMock, args: list[str]) -> Non
 
     result = runner.invoke(cli, args)
 
-    assert result.exception is None
-    assert result.exit_code == 0
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
     assert "EventStreamInterruptedError: " in result.stdout
     assert "ForbiddenError: " in result.stderr
     assert len(httpx_mock.get_requests()) == 2
@@ -200,8 +200,8 @@ def test_error_with_markup(httpx_mock: HTTPXMock, args: list[str]) -> None:
 
     result = runner.invoke(cli, args)
 
-    assert result.exception is None
-    assert result.exit_code == 0
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
     assert "[/tag]:x:" in result.stderr
 
 
@@ -214,8 +214,8 @@ def test_warning_with_markup(httpx_mock: HTTPXMock, args: list[str]) -> None:
 
     result = runner.invoke(cli, args)
 
-    assert result.exception is None
-    assert result.exit_code == 0
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
     assert "[/tag]:x:" in result.stdout
 
 
@@ -250,6 +250,7 @@ def test_http_clients_closed(
     result = runner.invoke(cli, args)
 
     assert result.exception is None
+    assert result.exit_code == 0
     assert result.stderr == ""
     assert [client.is_closed for client in http_clients] == [True, True]
 
@@ -264,7 +265,8 @@ def test_http_clients_closed_after_error(
 
     result = runner.invoke(cli, args)
 
-    assert result.exception is None
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
     assert "ForbiddenError: " in result.stderr
     assert [client.is_closed for client in http_clients] == [True, True]
 
@@ -365,6 +367,7 @@ def test_events_printed(httpx_mock: HTTPXMock, args: list[str]) -> None:
 
     result = runner.invoke(cli, args)
 
-    assert result.exception is None
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
     assert "Connection established" in result.stdout
     assert "EventMessage(" in result.stdout

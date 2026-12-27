@@ -100,6 +100,7 @@ async def _get_appliances(
             console.log(await client.get_home_appliances())
     except HomeConnectError as e:
         error_console.log(f"{type(e).__name__}: {e}")
+        raise typer.Exit(code=1) from e
 
 
 @cli.command()
@@ -129,6 +130,7 @@ async def _get_operation_state(
             )
     except HomeConnectError as e:
         error_console.log(f"{type(e).__name__}: {e}")
+        raise typer.Exit(code=1) from e
 
 
 @cli.command()
@@ -183,6 +185,7 @@ async def _set_selected_program_option(
             )
     except HomeConnectError as e:
         error_console.log(f"{type(e).__name__}: {e}")
+        raise typer.Exit(code=1) from e
 
 
 @cli.command()
@@ -213,7 +216,7 @@ async def _subscribe_all_appliances_events(
                 warning_console.log(f"{type(e).__name__}: {e} continuing...")
             except HomeConnectError as e:
                 error_console.log(f"{type(e).__name__}: {e}")
-                break
+                raise typer.Exit(code=1) from e
 
 
 @cli.command()
@@ -246,7 +249,7 @@ async def _subscribe_appliance_events(
                 warning_console.log(f"{type(e).__name__}: {e} continuing...")
             except HomeConnectError as e:
                 error_console.log(f"{type(e).__name__}: {e}")
-                break
+                raise typer.Exit(code=1) from e
 
 
 if __name__ == "__main__":
