@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 from enum import StrEnum
 import hmac
 import json
@@ -228,8 +227,25 @@ class TokenManager:
 
     def _load_access_token(self) -> None:
         """Load the access token."""
-        with contextlib.suppress(FileNotFoundError):
-            self._token = json.loads(Path(TOKEN_FILE).read_text(encoding="utf-8"))
+        try:
+            token = json.loads(Path(TOKEN_FILE).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return
+        except ValueError as e:
+            raise TokenError(
+                f"{TOKEN_FILE} is not valid JSON, run the authorize command again"
+            ) from e
+        if not isinstance(token, dict):
+            raise TokenError(
+                f"{TOKEN_FILE} is not a JSON object, run the authorize command again"
+            )
+        if token.get("access_token") is not None and not isinstance(
+            token.get("expires_at"), int | float
+        ):
+            raise TokenError(
+                f"No valid expires_at in {TOKEN_FILE}, run the authorize command again"
+            )
+        self._token = token
 
     def _save_access_token(self) -> None:
         """Save the access token."""
