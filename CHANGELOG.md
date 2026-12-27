@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.45.9 (2026-12-27)
+
+### Bug Fixes
+
+- Print user input in the CLI without console markup
+  ([#261](https://github.com/MartinHjelmare/aiohomeconnect/pull/261),
+  [`af1738a`](https://github.com/MartinHjelmare/aiohomeconnect/commit/af1738a10ea002565dcb34e4a94e0102b20a6576))
+
+
 ## v0.45.8 (2026-12-27)
 
 ### Bug Fixes
