@@ -67,6 +67,14 @@ def token_file(token_path: Path) -> None:
 
 
 @pytest.fixture
+def expired_token_path(token_path: Path) -> Path:
+    """Return the path of a token file with an expired token."""
+    token = {"access_token": "1234", "refresh_token": "5678", "expires_at": 0}
+    token_path.write_text(json.dumps(token), encoding="utf-8")
+    return token_path
+
+
+@pytest.fixture
 def http_clients(monkeypatch: pytest.MonkeyPatch) -> list[AsyncClient]:
     """Return the list of all HTTP clients that are created in the test."""
     clients: list[AsyncClient] = []
@@ -142,6 +150,133 @@ def test_request_error(httpx_mock: HTTPXMock, args: list[str]) -> None:
     assert isinstance(result.exception, SystemExit)
     assert result.exit_code == 1
     assert "HomeConnectRequestError: " in result.stderr
+
+
+@pytest.mark.usefixtures("token_path")
+@pytest.mark.parametrize("args", API_COMMANDS)
+def test_missing_token(httpx_mock: HTTPXMock, args: list[str]) -> None:
+    """A missing token file is printed as an error."""
+    result = runner.invoke(cli, args)
+
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
+    assert "TokenError: " in result.stderr
+    assert "authorize" in result.stderr
+    assert httpx_mock.get_requests() == []
+
+
+@pytest.mark.usefixtures("expired_token_path")
+@pytest.mark.parametrize("args", API_COMMANDS)
+def test_token_refresh_request_error(httpx_mock: HTTPXMock, args: list[str]) -> None:
+    """A failed request to refresh the token is printed as an error."""
+    httpx_mock.add_exception(ConnectError("Connection failed"), url=OAUTH2_TOKEN)
+
+    result = runner.invoke(cli, args)
+
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
+    assert "TokenError: Token refresh failed: " in result.stderr
+    assert "ConnectError: " in result.stderr
+
+
+@pytest.mark.usefixtures("expired_token_path")
+@pytest.mark.parametrize("args", API_COMMANDS)
+def test_token_refresh_refused(httpx_mock: HTTPXMock, args: list[str]) -> None:
+    """A refused refresh token is printed as an error."""
+    httpx_mock.add_response(
+        url=OAUTH2_TOKEN,
+        status_code=codes.BAD_REQUEST,
+        json={"error": "invalid_grant"},
+    )
+
+    result = runner.invoke(cli, args)
+
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
+    assert "TokenError: Token refresh failed: " in result.stderr
+    assert "OAuthError: " in result.stderr
+    assert "invalid_grant" in result.stderr
+
+
+@pytest.mark.usefixtures("expired_token_path")
+def test_token_refresh_oauth_http_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An error of another HTTP library that authlib uses is printed as an error."""
+
+    class OtherHTTPError(Exception):
+        """Represent the base error of the other HTTP library."""
+
+    monkeypatch.setattr("aiohomeconnect.cli.client.OAuthHTTPError", OtherHTTPError)
+    with patch(
+        "aiohomeconnect.cli.client.AsyncOAuth2Client.refresh_token",
+        side_effect=OtherHTTPError("Connection failed"),
+    ):
+        result = runner.invoke(cli, GET_APPLIANCES)
+
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
+    assert "TokenError: Token refresh failed: " in result.stderr
+    assert "OtherHTTPError: " in result.stderr
+
+
+def test_missing_refresh_token(httpx_mock: HTTPXMock, token_path: Path) -> None:
+    """An expired token without a refresh token is printed as an error."""
+    token = {"access_token": "1234", "expires_at": 0}
+    token_path.write_text(json.dumps(token), encoding="utf-8")
+
+    result = runner.invoke(cli, GET_APPLIANCES)
+
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
+    assert "TokenError: No refresh token" in result.stderr
+    assert httpx_mock.get_requests() == []
+
+
+@pytest.mark.usefixtures("expired_token_path")
+@pytest.mark.parametrize(
+    ("response", "error"),
+    [
+        ({"status_code": codes.INTERNAL_SERVER_ERROR}, "HTTPStatusError"),
+        ({"text": "<html></html>"}, "ValueError"),
+        ({"json": {}}, "KeyError"),
+        ({"json": {"expires_in": None}}, "TypeError"),
+    ],
+)
+def test_token_refresh_invalid_response(
+    httpx_mock: HTTPXMock, response: dict[str, Any], error: str
+) -> None:
+    """An invalid answer to a token refresh is printed as an error."""
+    httpx_mock.add_response(url=OAUTH2_TOKEN, **response)
+
+    result = runner.invoke(cli, GET_APPLIANCES)
+
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
+    assert "TokenError: Token refresh failed: " in result.stderr
+    assert f"{error}: " in result.stderr
+
+
+def test_token_refresh(httpx_mock: HTTPXMock, expired_token_path: Path) -> None:
+    """An expired token is refreshed, saved and used in the request."""
+    httpx_mock.add_response(
+        url=OAUTH2_TOKEN,
+        json={
+            "access_token": "new-access-token",
+            "refresh_token": "new-refresh-token",
+            "expires_in": 86400,
+        },
+    )
+    httpx_mock.add_response(
+        json={"data": {"homeappliances": []}},
+        match_headers={"authorization": "Bearer new-access-token"},
+    )
+
+    result = runner.invoke(cli, GET_APPLIANCES)
+
+    assert result.exception is None
+    assert result.exit_code == 0
+    token = json.loads(expired_token_path.read_text(encoding="utf-8"))
+    assert token["access_token"] == "new-access-token"
+    assert token["refresh_token"] == "new-refresh-token"
 
 
 @pytest.mark.usefixtures("token_file")

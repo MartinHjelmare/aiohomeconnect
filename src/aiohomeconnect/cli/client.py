@@ -11,8 +11,8 @@ from pathlib import Path
 import time
 from typing import TYPE_CHECKING, Any, Self
 
-from authlib.integrations.httpx_client import AsyncOAuth2Client
-from httpx import AsyncClient
+from authlib.integrations.httpx_client import AsyncOAuth2Client, OAuthError
+from httpx import AsyncClient, HTTPError
 
 from aiohomeconnect.client import AbstractAuth, Client
 from aiohomeconnect.const import (
@@ -23,12 +23,23 @@ from aiohomeconnect.const import (
     OAUTH2_TOKEN,
     OAUTH2_TOKEN_CHINA,
 )
+from aiohomeconnect.model.error import HomeConnectError
+
+try:
+    # authlib uses httpx2 instead of httpx when httpx2 is installed.
+    from httpx2 import HTTPError as OAuthHTTPError  # ty: ignore[import-not-found]
+except ImportError:
+    OAuthHTTPError = HTTPError
 
 if TYPE_CHECKING:
     from types import TracebackType
 
 TOKEN_FILE = "token.json"  # noqa: S105
 TOKEN_EXPIRES_MARGIN = 20
+
+
+class TokenError(HomeConnectError):
+    """Raised when the CLI has no valid access token."""
 
 
 class Server(StrEnum):
@@ -96,11 +107,23 @@ class Auth(AbstractAuth):
         if self.token_manager.access_token is None:
             await self.token_manager.load_access_token()
         if self.token_manager.access_token is None:
-            raise ValueError("No access token available")
+            raise TokenError(
+                f"No access token in {TOKEN_FILE}, run the authorize command first"
+            )
         if self.token_manager.is_token_valid():
             return self.token_manager.access_token
 
-        await self.token_manager.refresh_access_token()
+        try:
+            await self.token_manager.refresh_access_token()
+        except (
+            HTTPError,
+            OAuthHTTPError,
+            OAuthError,
+            ValueError,
+            LookupError,
+            TypeError,
+        ) as e:
+            raise TokenError(f"Token refresh failed: {type(e).__name__}: {e}") from e
         await self.token_manager.save_access_token()
 
         return self.token_manager.access_token
@@ -177,6 +200,10 @@ class TokenManager:
 
     async def refresh_access_token(self) -> None:
         """Refresh the access token."""
+        if self._refresh_token is None:
+            raise TokenError(
+                f"No refresh token in {TOKEN_FILE}, run the authorize command again"
+            )
         token = self._token = await self._client.refresh_token(
             self._token_url,
             refresh_token=self._refresh_token,
