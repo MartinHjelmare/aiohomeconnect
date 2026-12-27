@@ -186,7 +186,10 @@ def test_token_refresh_refused(httpx_mock: HTTPXMock, args: list[str]) -> None:
     httpx_mock.add_response(
         url=OAUTH2_TOKEN,
         status_code=codes.BAD_REQUEST,
-        json={"error": "invalid_grant"},
+        json={
+            "error": "invalid_grant",
+            "error_description": "invalid refresh_token",
+        },
     )
 
     result = runner.invoke(cli, args)
@@ -196,6 +199,25 @@ def test_token_refresh_refused(httpx_mock: HTTPXMock, args: list[str]) -> None:
     assert "TokenError: Token refresh failed: " in result.stderr
     assert "OAuthError: " in result.stderr
     assert "invalid_grant" in result.stderr
+    assert "authorize" in result.stderr
+
+
+@pytest.mark.usefixtures("expired_token_path")
+def test_token_refresh_other_oauth_error(httpx_mock: HTTPXMock) -> None:
+    """An OAuth error that a new authorization can't fix gives no hint."""
+    httpx_mock.add_response(
+        url=OAUTH2_TOKEN,
+        status_code=codes.UNAUTHORIZED,
+        json={"error": "invalid_client"},
+    )
+
+    result = runner.invoke(cli, GET_APPLIANCES)
+
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
+    assert "TokenError: Token refresh failed: " in result.stderr
+    assert "invalid_client" in result.stderr
+    assert "authorize" not in result.stderr
 
 
 @pytest.mark.usefixtures("expired_token_path")
