@@ -165,6 +165,34 @@ def test_missing_token(httpx_mock: HTTPXMock, args: list[str]) -> None:
     assert httpx_mock.get_requests() == []
 
 
+@pytest.mark.parametrize(
+    ("content", "error"),
+    [
+        (b"", "JSON"),
+        (b'{"access_token": "1234"', "JSON"),
+        (b"\xff", "JSON"),
+        (b"[]", "object"),
+        (b'{"access_token": "1234"}', "expires_at"),
+        (b'{"access_token": "1234", "expires_at": null}', "expires_at"),
+        (b'{"access_token": "1234", "expires_at": "soon"}', "expires_at"),
+    ],
+)
+def test_damaged_token_file(
+    httpx_mock: HTTPXMock, token_path: Path, content: bytes, error: str
+) -> None:
+    """A damaged token file is printed as an error."""
+    token_path.write_bytes(content)
+
+    result = runner.invoke(cli, GET_APPLIANCES)
+
+    assert isinstance(result.exception, SystemExit)
+    assert result.exit_code == 1
+    assert "TokenError: " in result.stderr
+    assert error in result.stderr
+    assert "authorize" in result.stderr
+    assert httpx_mock.get_requests() == []
+
+
 @pytest.mark.usefixtures("expired_token_path")
 @pytest.mark.parametrize("args", API_COMMANDS)
 def test_token_refresh_request_error(httpx_mock: HTTPXMock, args: list[str]) -> None:
