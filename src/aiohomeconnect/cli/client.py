@@ -115,10 +115,18 @@ class Auth(AbstractAuth):
 
         try:
             await self.token_manager.refresh_access_token()
+        except OAuthError as e:
+            hint = (
+                ", run the authorize command again"
+                if e.error == "invalid_grant"
+                else ""
+            )
+            raise TokenError(
+                f"Token refresh failed: {type(e).__name__}: {e}{hint}"
+            ) from e
         except (
             HTTPError,
             OAuthHTTPError,
-            OAuthError,
             ValueError,
             LookupError,
             TypeError,
