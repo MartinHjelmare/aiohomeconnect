@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.45.10 (2026-12-27)
+
+### Bug Fixes
+
+- Tell the CLI user to authorize again after a refused refresh token
+  ([#262](https://github.com/MartinHjelmare/aiohomeconnect/pull/262),
+  [`2d61143`](https://github.com/MartinHjelmare/aiohomeconnect/commit/2d6114380217d6da44ee7b87442a8cad58add866))
+
+
 ## v0.45.9 (2026-12-27)
 
 ### Bug Fixes

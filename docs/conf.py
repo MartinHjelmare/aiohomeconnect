@@ -15,7 +15,7 @@ from sphinx.ext import apidoc
 project = "aiohomeconnect"
 project_copyright = "2026, Martin Hjelmare"
 author = "Martin Hjelmare"
-release = "0.45.9"
+release = "0.45.10"
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
