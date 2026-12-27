@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.45.7 (2026-12-27)
+
+### Bug Fixes
+
+- End a CLI command with exit code 1 after a library error
+  ([#259](https://github.com/MartinHjelmare/aiohomeconnect/pull/259),
+  [`960b6c0`](https://github.com/MartinHjelmare/aiohomeconnect/commit/960b6c0e350478969a036fba40fe7eaad49d7b69))
+
+
 ## v0.45.6 (2026-12-27)
 
 ### Bug Fixes
