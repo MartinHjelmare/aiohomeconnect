@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.45.8 (2026-12-27)
+
+### Bug Fixes
+
+- Print a clear CLI error for a missing token or a failed token refresh
+  ([#260](https://github.com/MartinHjelmare/aiohomeconnect/pull/260),
+  [`84943e6`](https://github.com/MartinHjelmare/aiohomeconnect/commit/84943e69f7d0aeea682f57a659e9408d933eec6e))
+
+
 ## v0.45.7 (2026-12-27)
 
 ### Bug Fixes
