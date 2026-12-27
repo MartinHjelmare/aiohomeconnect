@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.45.6 (2026-12-27)
+
+### Bug Fixes
+
+- Check the state value in the CLI command authorize
+  ([#258](https://github.com/MartinHjelmare/aiohomeconnect/pull/258),
+  [`6caabfe`](https://github.com/MartinHjelmare/aiohomeconnect/commit/6caabfe3bb91d18bb462b0419930e15931866cac))
+
+
 ## v0.45.5 (2026-12-26)
 
 ### Bug Fixes
