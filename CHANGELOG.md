@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.45.11 (2026-12-27)
+
+### Bug Fixes
+
+- Print a clear CLI error for a damaged token file
+  ([#263](https://github.com/MartinHjelmare/aiohomeconnect/pull/263),
+  [`6a3b7c2`](https://github.com/MartinHjelmare/aiohomeconnect/commit/6a3b7c2cf60fcd133a39cf89ad3e5ccc875e51d0))
+
+
 ## v0.45.10 (2026-12-27)
 
 ### Bug Fixes
