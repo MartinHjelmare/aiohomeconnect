@@ -120,6 +120,8 @@ Pull requests don't run the `release` job. To test a change of the release confi
 $ gh workflow run ci.yml --ref name-of-your-branch
 ```
 
-The dry run doesn't publish anything. Don't run the workflow manually on the `main` branch: that makes a real release if there are commits to release.
+The dry run doesn't publish anything.
+
+Maintainers can also run the workflow manually on the `main` branch, to release commits that have not been released yet.
 
 [gh-issues]: https://github.com/MartinHjelmare/aiohomeconnect/issues
