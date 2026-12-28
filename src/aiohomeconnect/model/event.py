@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 import json
 
-from httpx_sse import ServerSentEvent
+from httpx2 import ServerSentEvent
 from mashumaro import field_options
 from mashumaro.mixins.json import DataClassJSONMixin
 

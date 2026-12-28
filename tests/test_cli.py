@@ -8,7 +8,7 @@ from typing import Any
 from unittest.mock import patch
 
 from fastapi import FastAPI
-from httpx import (
+from httpx2 import (
     ASGITransport,
     AsyncClient,
     ConnectError,
@@ -246,26 +246,6 @@ def test_token_refresh_other_oauth_error(httpx_mock: HTTPXMock) -> None:
     assert "TokenError: Token refresh failed: " in result.stderr
     assert "invalid_client" in result.stderr
     assert "authorize" not in result.stderr
-
-
-@pytest.mark.usefixtures("expired_token_path")
-def test_token_refresh_oauth_http_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An error of another HTTP library that authlib uses is printed as an error."""
-
-    class OtherHTTPError(Exception):
-        """Represent the base error of the other HTTP library."""
-
-    monkeypatch.setattr("aiohomeconnect.cli.client.OAuthHTTPError", OtherHTTPError)
-    with patch(
-        "aiohomeconnect.cli.client.AsyncOAuth2Client.refresh_token",
-        side_effect=OtherHTTPError("Connection failed"),
-    ):
-        result = runner.invoke(cli, GET_APPLIANCES)
-
-    assert isinstance(result.exception, SystemExit)
-    assert result.exit_code == 1
-    assert "TokenError: Token refresh failed: " in result.stderr
-    assert "OtherHTTPError: " in result.stderr
 
 
 def test_missing_refresh_token(httpx_mock: HTTPXMock, token_path: Path) -> None:

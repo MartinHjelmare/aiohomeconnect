@@ -9,8 +9,9 @@ import logging
 import math
 from typing import Any
 
-from httpx import (
+from httpx2 import (
     AsyncClient,
+    EventSource,
     ReadTimeout,
     RemoteProtocolError,
     RequestError,
@@ -18,7 +19,6 @@ from httpx import (
     Timeout,
     codes,
 )
-from httpx_sse import EventSource, aconnect_sse
 from mashumaro import DataClassDictMixin
 
 from aiohomeconnect.model import EventMessage, EventType
@@ -236,10 +236,9 @@ class AbstractAuth(ABC):
         headers = await self._get_headers(kwargs.pop("headers", None))
 
         try:
-            async with aconnect_sse(
-                self.client,
-                method,
+            async with self.client.sse(
                 f"{self.host}/api{url}",
+                method=method,
                 **kwargs,
                 headers=headers,
             ) as event_source:
@@ -885,7 +884,7 @@ class Client:
             # that the connection has been established successfully.
             yield None
 
-            async for sse in event_source.aiter_sse():
+            async for sse in event_source:
                 LOGGER.debug("Event: %s", sse)
 
                 if sse.event not in STREAM_EVENT_TYPES:

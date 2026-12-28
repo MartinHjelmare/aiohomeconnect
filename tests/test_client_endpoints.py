@@ -7,7 +7,7 @@ import inspect
 import json
 from typing import Any
 
-from httpx import AsyncClient, codes
+from httpx2 import AsyncClient, codes
 import pytest
 from pytest_httpx import HTTPXMock
 

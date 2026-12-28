@@ -11,7 +11,7 @@ import time
 from typing import TYPE_CHECKING, Any, Self
 
 from authlib.integrations.httpx_client import AsyncOAuth2Client, OAuthError
-from httpx import AsyncClient, HTTPError
+from httpx2 import AsyncClient, HTTPError
 
 from aiohomeconnect.client import AbstractAuth, Client
 from aiohomeconnect.const import (
@@ -23,12 +23,6 @@ from aiohomeconnect.const import (
     OAUTH2_TOKEN_CHINA,
 )
 from aiohomeconnect.model.error import HomeConnectError
-
-try:
-    # authlib uses httpx2 instead of httpx when httpx2 is installed.
-    from httpx2 import HTTPError as OAuthHTTPError  # ty: ignore[import-not-found]
-except ImportError:
-    OAuthHTTPError = HTTPError
 
 if TYPE_CHECKING:
     from types import TracebackType
@@ -125,7 +119,6 @@ class Auth(AbstractAuth):
             ) from e
         except (
             HTTPError,
-            OAuthHTTPError,
             ValueError,
             LookupError,
             TypeError,

@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncGenerator
 
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 import pytest
 
 
