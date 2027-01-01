@@ -6,7 +6,7 @@ import logging
 from typing import Any
 from unittest.mock import PropertyMock, patch
 
-from httpx import AsyncClient, ReadTimeout, RequestError, Response, codes
+from httpx2 import AsyncClient, ReadTimeout, RequestError, Response, codes
 from mashumaro.exceptions import InvalidFieldValue, MissingField
 import pytest
 from pytest_httpx import HTTPXMock, IteratorStream
@@ -308,7 +308,7 @@ async def test_abstract_auth_sse(
     async with client.connect_sse("GET", "/test", params=params) as event_source:
         assert event_source.response.status_code == 200
         num_events = 0
-        async for event in event_source.aiter_sse():
+        async for event in event_source:
             assert event.data == '{"test": "test_result"}'
             num_events += 1
         assert num_events == 2
@@ -907,6 +907,26 @@ async def test_stream_events_request_error(
 
     with pytest.raises(expected_exception):
         await anext(client.stream_all_events())
+
+
+async def test_stream_events_too_large_event(
+    httpx_client: AsyncClient,
+    httpx_mock: HTTPXMock,
+) -> None:
+    """Test that an event above the size limit of httpx2 raises a request error."""
+    httpx_mock.add_response(
+        url="https://example.com/api/homeappliances/events",
+        stream=IteratorStream([b"data: " + b"x" * 1024 * 1024 + b"\n\n"]),
+        headers={"Content-Type": "text/event-stream"},
+    )
+
+    client = Client(AuthClient(httpx_client, "https://example.com"))
+
+    events = client.stream_all_events()
+    assert await anext(events) is None
+
+    with pytest.raises(HomeConnectRequestError, match="SSEError"):
+        await anext(events)
 
 
 @pytest.mark.parametrize(

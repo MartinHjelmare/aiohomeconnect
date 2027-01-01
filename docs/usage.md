@@ -13,7 +13,7 @@ The Home Connect API uses OAuth 2.0. The client in this library does not get or 
 To give the access token to the library, write a subclass of {py:class}`~aiohomeconnect.client.AbstractAuth`:
 
 ```python
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 
 from aiohomeconnect.client import AbstractAuth
 
@@ -37,7 +37,7 @@ The library calls `async_get_access_token` before each request. An access token 
 {py:class}`~aiohomeconnect.client.Client` has the methods that call the API. This example uses the class `Auth` from the previous example and prints the appliances of the user account:
 
 ```python
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 
 from aiohomeconnect.client import Client
 from aiohomeconnect.const import API_ENDPOINT
@@ -53,6 +53,8 @@ async def main(access_token: str) -> None:
 ```
 
 Use `asyncio.run(main(access_token))` to run the example.
+
+The library needs an `AsyncClient` of [`httpx2`](https://pydantic.dev/docs/httpx2/). An `AsyncClient` of `httpx` does not work.
 
 The library does not close the `AsyncClient`. Your application must close it. In this example, `async with` does this.
 
@@ -270,6 +272,7 @@ This is important because the API permits only a small number of open event stre
 The library does not connect again when the stream stops. The stream can stop in these ways:
 
 - The connection fails. The library raises `EventStreamInterruptedError` or `HomeConnectRequestError`.
+- An event is larger than 1 MiB, the limit of `httpx2`. The library raises `HomeConnectRequestError`.
 - The API refuses the connection. The library raises `HomeConnectApiError` or one of its subclasses.
 - The data of an event is not correct. The library raises `HomeConnectResponseError`.
 - The server closes the stream correctly. The loop ends with no error.
